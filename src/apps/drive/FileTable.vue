@@ -26,7 +26,7 @@ const ro = (e: Entry) => !!props.readOnly?.(e)
         <th class="py-2 font-normal">Name</th>
         <th class="w-28 py-2 text-right font-normal max-sm:hidden">Size</th>
         <th class="w-48 py-2 pl-6 font-normal max-md:hidden">Modified</th>
-        <th class="w-44 py-2" />
+        <th class="w-44 py-2"><span class="sr-only">Actions</span></th>
       </tr>
     </thead>
     <tbody>

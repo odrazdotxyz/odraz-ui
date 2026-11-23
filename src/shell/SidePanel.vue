@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apps } from '@/apps'
 import type { NavItem } from '@/apps/registry'
@@ -10,11 +11,12 @@ import UsageBlock from './UsageBlock.vue'
 const ui = useUi()
 const route = useRoute()
 const entries = apps.flatMap((a) => a.nav)
+watch(() => route.fullPath, () => ui.setDrawer(false)) // choosing somewhere closes the drawer
 const current = (it: Pick<NavItem, 'to' | 'match'>): boolean => (it.match ? it.match(route.path, route.query) : route.path === it.to.split('?')[0])
 </script>
 
 <template>
-  <aside class="flex w-[232px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-line bg-page p-3 max-md:hidden">
+  <aside id="side-panel" class="flex w-[232px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-line bg-page p-3" :class="ui.drawer ? 'max-md:fixed max-md:bottom-0 max-md:left-0 max-md:top-14 max-md:z-40 max-md:w-72 max-md:shadow-xl' : 'max-md:hidden'">
     <nav class="grid gap-1" aria-label="Library">
       <template v-for="e in entries" :key="e.id">
         <div v-if="e.kind === 'group'">

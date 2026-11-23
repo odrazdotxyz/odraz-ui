@@ -17,7 +17,7 @@ const click = (ev: MouseEvent) => (props.selecting ? emit('toggle', ev.shiftKey)
 
 <template>
   <div role="listitem" class="group relative aspect-square overflow-hidden rounded-lg border border-line bg-surface" :class="selected ? 'outline outline-2 outline-accent' : ''">
-    <button type="button" class="block h-full w-full border-0 bg-transparent p-0 text-left" :title="`${entry.name}${''}`" :aria-label="entry.name" @click="click">
+    <button type="button" class="block h-full w-full border-0 bg-transparent p-0 text-left" :title="entry.name" :aria-label="entry.kind === 'video' ? `${entry.name}, video` : entry.name" @click="click">
       <div v-if="isDir" class="grid h-full w-full place-items-center gap-1 text-muted">
         <span class="grid justify-items-center gap-1"><Icon name="folder" :size="40" /><span class="max-w-[90%] truncate text-[13px] text-ink">{{ entry.name }}</span></span>
       </div>
@@ -25,7 +25,7 @@ const click = (ev: MouseEvent) => (props.selecting ? emit('toggle', ev.shiftKey)
         <img v-if="!thumbFailed" :src="thumbUrl(entry, 256)" :alt="entry.name" loading="lazy" class="h-full w-full object-cover" @error="thumbFailed = true" />
         <video v-else-if="entry.kind === 'video'" :src="fileUrl(entry, { inline: true }) + '#t=0.1'" preload="metadata" muted class="h-full w-full object-cover" aria-hidden="true" />
         <div v-else class="grid h-full w-full place-items-center text-muted"><Icon name="image" :size="32" /></div>
-        <span v-if="entry.kind === 'video'" class="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">▶ video</span>
+        <span v-if="entry.kind === 'video'" aria-hidden="true" class="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">▶ video</span>
       </template>
     </button>
     <input type="checkbox" class="absolute left-2 top-2 h-4 w-4" :class="selected || selecting ? '' : 'opacity-0 focus:opacity-100 group-hover:opacity-100'" :checked="selected" :aria-label="`Select ${entry.name}`" @click.stop="emit('toggle', ($event as MouseEvent).shiftKey)" />

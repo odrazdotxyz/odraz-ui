@@ -167,6 +167,7 @@ const selectedReadOnly = computed(() => selection.items.value.some((e) => isRO(e
     </div>
 
     <template v-else>
+      <h1 v-if="!loc" class="sr-only">Photos</h1>
       <Breadcrumbs v-if="loc" root-label="Photos" root-to="/photos" folder-path="/photos/f" :drive="drive ? { acct: drive.acct, id: drive.id, name: drive.name } : null" :path="loc.path" />
       <SelectionBar v-if="selection.count.value" :count="selection.count.value" :read-only="selectedReadOnly" :zip-href="zipUrl(selection.items.value)" @move="actions.moveCopy('move', selection.items.value)" @copy="actions.moveCopy('copy', selection.items.value)" @remove="actions.remove(selection.items.value)" @clear="selection.clear()" />
       <div v-else class="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">

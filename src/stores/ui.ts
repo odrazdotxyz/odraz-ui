@@ -28,6 +28,7 @@ export const useUi = defineStore('ui', {
     theme: read<Theme>('theme', 'system'),
     navOpen: { drives: true, ...read<Record<string, boolean>>('navOpen', {}) } as Record<string, boolean>,
     showHidden: false,
+    drawer: false, // the side panel as a drawer on narrow screens
     photoView: read<'gallery' | 'folders'>('photoView', 'gallery'),
   }),
   actions: {
@@ -39,6 +40,9 @@ export const useUi = defineStore('ui', {
     setPhotoView(v: 'gallery' | 'folders') {
       this.photoView = v
       write('photoView', v)
+    },
+    setDrawer(open: boolean) {
+      this.drawer = open
     },
     toggleNav(id: string) {
       this.navOpen[id] = !this.navOpen[id]

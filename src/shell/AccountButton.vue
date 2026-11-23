@@ -63,7 +63,7 @@ async function connected() {
       <span v-else class="grid h-8 w-8 place-items-center rounded-full border border-line-strong text-muted"><Icon name="plug" :size="16" /></span>
       <span class="absolute -bottom-0.5 -right-0.5 rounded-full bg-surface p-px"><VendorBadge :vendor="backend.vendor" :size="14" /></span>
     </button>
-    <div v-if="open" role="menu" class="absolute right-0 top-10 z-30 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-lg">
+    <div v-if="open" class="absolute right-0 top-10 z-30 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-lg">
       <div class="flex items-center gap-2 px-2.5 py-2">
         <VendorBadge :vendor="backend.vendor" :size="18" />
         <div class="min-w-0">
@@ -71,6 +71,7 @@ async function connected() {
           <small class="block truncate text-muted">{{ backend.connected ? (backend.user ?? 'connected') : 'not connected' }}</small>
         </div>
       </div>
+      <div role="menu" :aria-label="`${vendorName(backend.vendor)} account`">
       <button v-if="backend.connected" role="menuitem" class="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-hover" @click="disconnect">
         <Icon name="unplug" /> {{ lastOne ? 'Disconnect and sign out' : 'Disconnect' }}
       </button>
@@ -83,6 +84,7 @@ async function connected() {
           </button>
         </template>
       </template>
+      </div>
     </div>
     <Modal v-if="connecting" :title="`Connect ${vendorName(backend.vendor)}`" @close="connecting = false">
       <SignInForm :backends="[backend]" @done="connected" />

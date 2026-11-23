@@ -69,13 +69,17 @@ onMounted(show)
         <button type="button" class="border-0 bg-transparent p-0 text-accent underline" @click="dir = c.path">{{ c.name }}</button>
       </template>
     </nav>
-    <div class="max-h-60 min-h-24 overflow-y-auto rounded-md border border-line" role="list" aria-label="Folders">
+    <div class="max-h-60 min-h-24 overflow-y-auto rounded-md border border-line">
       <p v-if="loading" class="p-3 text-center text-muted">Loading…</p>
       <p v-else-if="error" class="p-3 text-danger" role="alert">{{ error }}</p>
       <p v-else-if="!folders.length" class="p-3 text-center text-muted">No folders here.</p>
-      <button v-for="p in (loading || error ? [] : folders)" :key="p" type="button" role="listitem" class="flex w-full items-center gap-2 border-0 border-b border-line bg-transparent px-3 py-2 text-left last:border-b-0 hover:bg-hover" @click="dir = p">
-        <Icon name="folder" /> <span class="flex-1 truncate">{{ baseOf(p) }}</span> <Icon name="chevron" :size="14" class="text-muted" />
-      </button>
+      <ul v-else class="m-0 list-none p-0" aria-label="Folders">
+        <li v-for="p in folders" :key="p" class="border-b border-line last:border-b-0">
+          <button type="button" class="flex w-full items-center gap-2 border-0 bg-transparent px-3 py-2 text-left hover:bg-hover" @click="dir = p">
+            <Icon name="folder" /> <span class="flex-1 truncate">{{ baseOf(p) }}</span> <Icon name="chevron" :size="14" class="text-muted" />
+          </button>
+        </li>
+      </ul>
     </div>
     <div class="flex gap-2">
       <input v-model="newName" type="text" class="field" placeholder="New folder name" aria-label="New folder name" @keydown.enter.prevent="create" />
