@@ -1,41 +1,59 @@
 # Odraz UI
 
-A web UI for the [Odraz gateway](https://github.com/odrazdotxyz/odraz-gateway): your files and photos from every
-self-hosted cloud you use (OpenCloud, Nextcloud), in one place. A static single-page app (Vue 3, Vite, TypeScript,
-Pinia, Tailwind) built **only** against the gateway's documented API: the typed client is generated from
-`api/openapi.yaml`.
+A web UI for the [Odraz gateway](https://github.com/odrazdotxyz/odraz-gateway): the files and photos from every
+self-hosted cloud you use (OpenCloud, Nextcloud), in one place, with a document editor. A static single-page app
+(Vue 3, Vite, TypeScript, Pinia, Tailwind) built **only** against the gateway's documented API: the typed client is
+generated from the gateway's `openapi.yaml`, never written by hand.
 
-Work in progress: browsing, sign-in and the shell work; file operations, Photos, settings and the document editor are
-being ported from the gateway's reference UI.
+* **Drive:** Personal, Teams and Shared merged across servers, with the server shown on every item; new folder, upload
+  (progress, drag and drop, replace prompt), rename, move and copy (between servers too), delete, zip download,
+  previews, storage usage.
+* **Photos:** a gallery and a folders view over the folders you choose, with server-rendered thumbnails.
+* **Documents:** open and edit Word, Excel, PowerPoint and text files from any server in one editor, saved back to the
+  server they came from.
+* **Settings, light and dark themes, a narrow-screen layout, and keyboard and screen-reader support** (checked with
+  axe-core: no violations on any screen).
+* **Neutral by default.** The Odraz look is an optional pack ([packs/odraz](packs/odraz)).
 
-## Try it
+## Quick start
+
+You need Node 22+, pnpm, and a running [gateway](https://github.com/odrazdotxyz/odraz-gateway) with at least one server.
 
 ```sh
 pnpm install
-pnpm build                      # -> dist/
+pnpm build                                            # -> dist/
 odraz-gateway -web-dir ./dist -backend 'vendor=nextcloud,url=https://nc.example.com'
-# open http://localhost:8080 and sign in with a user name and an app password
+# open http://localhost:8080, sign in with a user name and an app password
 ```
 
-Development with hot reload (the gateway on :8080, the UI on :5173, same-origin through a proxy):
+The UI is **static files**: the gateway serves them (`-web-dir`) so the app and the API share one origin, which is how
+sessions and CSRF protection work. Any static host in front of the same domain works too.
+
+Develop with hot reload (UI on :5173, the gateway on :8080, proxied so it is one origin):
 
 ```sh
-pnpm dev                        # ODRAZ_GATEWAY=http://host:port to point elsewhere
+pnpm dev                       # ODRAZ_GATEWAY=http://host:port to point elsewhere
 ```
 
-## Layout
+## Scripts
 
-```
-src/shell      top bar, side panel, sign-in, accounts, theme: knows nothing about files or photos
-src/apps       one folder per app (drive now; photos, contacts, calendar later), registered in src/apps/index.ts
-src/api        the typed client (schema.d.ts is generated from ../api/openapi.yaml: pnpm api:generate)
-src/design     tokens and icons (neutral by default)
-src/stores     Pinia stores: session, drives, ui
-```
+| | |
+|---|---|
+| `pnpm dev` / `build` / `preview` | develop, build `dist/`, preview it |
+| `pnpm typecheck` / `test` | `vue-tsc`; Vitest (logic, stores, config) |
+| `pnpm e2e` | Playwright flows in a real browser against a **fake gateway** (no server needed), including axe-core accessibility checks. First time: `pnpm exec playwright install chromium` |
+| `pnpm api:sync` / `api:generate` | copy the gateway's contract in, rebuild the types ([docs/api-client.md](docs/api-client.md)) |
+| `pnpm build:odraz` | build with the Odraz brand pack |
 
-`pnpm api:sync` copies the contract from a sibling checkout of the gateway; `pnpm api:generate` rebuilds the types. CI
-fails if the generated types are out of date.
+## Documentation
+
+* [docs/architecture.md](docs/architecture.md): how it is organised
+* [docs/adding-an-app.md](docs/adding-an-app.md): add Contacts, Calendar, or your own app
+* [docs/theming.md](docs/theming.md): tokens, themes, brand packs
+* [docs/api-client.md](docs/api-client.md): the generated client and keeping it in step
+* [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## Licence
 
-[GNU AGPL-3.0](LICENSE). The default look is neutral and uses no third-party brand assets.
+[GNU AGPL-3.0](LICENSE). The default build uses no third-party brand assets. The optional Odraz pack contains Odraz
+logos under CC BY-ND 4.0 (unmodified) and the Poppins font (OFL): see [packs/odraz/README.md](packs/odraz/README.md).

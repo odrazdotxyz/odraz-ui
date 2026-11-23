@@ -15,6 +15,7 @@
     "typecheck": "vue-tsc --noEmit",
     "build:odraz": "pnpm build && node scripts/pack.mjs odraz",
     "test": "vitest run",
+    "e2e": "playwright test",
     "api:sync": "node scripts/sync-api.mjs",
     "api:generate": "openapi-typescript api/openapi.yaml -o src/api/schema.d.ts"
   },
@@ -25,6 +26,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.20.5",
     "@vitejs/plugin-vue": "^5.2.0",
