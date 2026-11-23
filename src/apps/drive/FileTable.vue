@@ -5,10 +5,14 @@ import { iconFor } from '@/lib/icons'
 import Icon from '@/shell/Icon.vue'
 import VendorBadge from '@/shell/VendorBadge.vue'
 import type { Entry } from './browse'
+import { editKind } from './editable'
+import { useEditor } from '@/stores/editor'
 import type { useSelection } from './selection'
 
 const props = defineProps<{ entries: Entry[]; selection: ReturnType<typeof useSelection>; readOnly?: (e: Entry) => boolean }>()
-const emit = defineEmits<{ open: [Entry]; rename: [Entry]; move: [Entry]; copy: [Entry]; remove: [Entry] }>()
+const editor = useEditor()
+const canEdit = (e: Entry) => editor.status.configured && !e.isSpace && editKind(e.name, e.isDir)
+const emit = defineEmits<{ edit: [Entry]; open: [Entry]; rename: [Entry]; move: [Entry]; copy: [Entry]; remove: [Entry] }>()
 const ro = (e: Entry) => !!props.readOnly?.(e)
 </script>
 
@@ -44,6 +48,7 @@ const ro = (e: Entry) => !!props.readOnly?.(e)
         <td class="whitespace-nowrap py-1.5 text-right">
           <template v-if="!e.isSpace">
             <a v-if="!e.isDir" class="iconbtn" :href="fileUrl(e)" :aria-label="`Download ${e.name}`" title="Download"><Icon name="download" /></a>
+            <button v-if="canEdit(e)" type="button" class="iconbtn" :aria-label="`${canEdit(e) === 'edit' && !ro(e) ? 'Edit' : 'Open in editor'} ${e.name}`" :title="canEdit(e) === 'edit' && !ro(e) ? 'Edit' : 'Open in editor'" @click="emit('edit', e)"><Icon name="fileEdit" /></button>
             <button type="button" class="iconbtn" :aria-label="`Rename ${e.name}`" title="Rename" :disabled="ro(e)" @click="emit('rename', e)"><Icon name="pencil" /></button>
             <button type="button" class="iconbtn" :aria-label="`Move ${e.name}`" title="Move" :disabled="ro(e)" @click="emit('move', e)"><Icon name="move" /></button>
             <button type="button" class="iconbtn" :aria-label="`Copy ${e.name}`" title="Copy" @click="emit('copy', e)"><Icon name="copy" /></button>

@@ -1147,7 +1147,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            ok?: boolean;
+                            ok: boolean;
                             error?: string;
                         };
                     };

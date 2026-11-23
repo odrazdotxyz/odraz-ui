@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { zipUrl } from '@/api/urls'
 import { categoryOfKind, drivesOf, isCategory, type Category } from '@/lib/groups'
 import { useDrives } from '@/stores/drives'
+import { useEditor } from '@/stores/editor'
+import { editKind } from './editable'
 import { usePhotos } from '@/stores/photos'
 import { chooseDrive, showPreview } from '@/stores/dialogs'
 import Icon from '@/shell/Icon.vue'
@@ -20,6 +22,7 @@ const route = useRoute()
 const router = useRouter()
 const drives = useDrives()
 const photos = usePhotos()
+const editor = useEditor()
 
 const entries = ref<Entry[]>([])
 const loading = ref(true)
@@ -83,6 +86,7 @@ async function load() {
 
 function open(e: Entry) {
   if (e.isDir) router.push({ path: '/drive/f', query: { acct: e.acct, drive: e.drive, path: e.path } })
+  else if (editor.status.configured && !e.isSpace && editKind(e.name)) editor.open(e)
   else showPreview(e)
 }
 
@@ -151,7 +155,7 @@ const onDrop = (ev: DragEvent) => {
 const selectedReadOnly = computed(() => selection.items.value.some((e) => isRO(e)))
 
 // reload when the place changes, or when the drives become known (the first load can come before them)
-watch(() => [route.fullPath, drives.drives.length], load)
+watch(() => [route.fullPath, drives.drives.length, editor.saved], load)
 onMounted(load)
 const onKey = (ev: KeyboardEvent) => {
   if (ev.key === 'Escape' && selection.count.value) selection.clear()
@@ -181,6 +185,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
     <p v-else-if="!shown.length" class="py-10 text-center text-muted">
       {{ drives.inCategory(cat).length === 0 && !loc ? 'Nothing here yet: none of your connected accounts has this kind of space.' : 'This folder is empty.' }}
     </p>
-    <FileTable v-else :entries="shown" :selection="selection" :read-only="isRO" @open="open" @rename="rename" @move="(e) => moveCopy('move', [e])" @copy="(e) => moveCopy('copy', [e])" @remove="(e) => remove([e])" />
+    <FileTable v-else :entries="shown" :selection="selection" :read-only="isRO" @open="open" @edit="(e) => editor.open(e)" @rename="rename" @move="(e) => moveCopy('move', [e])" @copy="(e) => moveCopy('copy', [e])" @remove="(e) => remove([e])" />
   </section>
 </template>

@@ -11,6 +11,7 @@ export const driveApp: OdrazApp = {
     { path: '/drive/f', name: 'drive-folder', component: () => import('./DriveView.vue') },
     { path: '/drive/:cat(personal|teams|shared)', name: 'drive-category', component: () => import('./DriveView.vue') },
   ],
+  settings: [{ id: 'editor', component: () => import('./EditorSettings.vue') }],
   nav: [
     {
       kind: 'group',

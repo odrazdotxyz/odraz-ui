@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AppConfig } from '@/lib/config'
+import EditorHost from './EditorHost.vue'
 import DialogHost from './DialogHost.vue'
 import SidePanel from './SidePanel.vue'
 import Toasts from './Toasts.vue'
@@ -17,6 +18,7 @@ defineProps<{ config: AppConfig }>()
       <main class="min-w-0 flex-1 overflow-y-auto p-5 max-sm:p-3"><RouterView /></main>
     </div>
     <DialogHost />
+    <EditorHost />
     <UploadPanel />
     <Toasts />
   </div>
