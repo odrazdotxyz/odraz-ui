@@ -4,6 +4,7 @@ import { loginUrl } from '@/api/urls'
 import { vendorName } from '@/lib/groups'
 import { useSession } from '@/stores/session'
 import type { AppConfig } from '@/lib/config'
+import BrandLogo from './BrandLogo.vue'
 import SignInForm from './SignInForm.vue'
 import ThemeSwitch from './ThemeSwitch.vue'
 
@@ -26,7 +27,7 @@ async function demo() {
   <main class="grid min-h-full place-items-center p-6">
     <div class="absolute right-4 top-3"><ThemeSwitch /></div>
     <div class="card w-full max-w-sm p-8">
-      <img v-if="props.config.logo" :src="props.config.logo" alt="" class="mb-4 h-10" />
+      <BrandLogo :config="props.config" class="mb-4 h-10" />
       <h1 class="m-0 mb-1 text-[22px] font-semibold">{{ props.config.name }}</h1>
       <p class="m-0 mb-5 text-muted">Your files and photos from the servers you already use, in one place.</p>
       <div class="grid gap-3">

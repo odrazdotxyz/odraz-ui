@@ -4,7 +4,7 @@ import { useUi } from '@/stores/ui'
 import Icon from './Icon.vue'
 
 const ui = useUi()
-const dark = computed(() => ui.theme === 'dark' || (ui.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches))
+const dark = computed(() => ui.isDark)
 const toggle = () => ui.setTheme(dark.value ? 'light' : 'dark')
 </script>
 

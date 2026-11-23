@@ -28,9 +28,14 @@ export const useUi = defineStore('ui', {
     theme: read<Theme>('theme', 'system'),
     navOpen: { drives: true, ...read<Record<string, boolean>>('navOpen', {}) } as Record<string, boolean>,
     showHidden: false,
+    systemDark: typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches,
     drawer: false, // the side panel as a drawer on narrow screens
     photoView: read<'gallery' | 'folders'>('photoView', 'gallery'),
   }),
+  getters: {
+    /** Whether the page is dark now: forced by the theme choice, or following the system. */
+    isDark: (s) => s.theme === 'dark' || (s.theme === 'system' && s.systemDark),
+  },
   actions: {
     setTheme(t: Theme) {
       this.theme = t

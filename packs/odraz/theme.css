@@ -1,0 +1,37 @@
+/*
+ * The Odraz look, as an optional pack: the brand's accent colours and the Poppins font on top of this UI's neutral
+ * surfaces. This file is part of odraz-ui (AGPL-3.0). The logos and favicon beside it are Odraz brand assets
+ * (CC BY-ND 4.0): unmodified copies from https://github.com/odrazdotxyz/brand-kit. Poppins: SIL OFL 1.1 (OFL.txt).
+ */
+@font-face {
+  font-family: 'Poppins';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./Poppins-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./Poppins-SemiBold.ttf') format('truetype');
+}
+:root {
+  --accent: #1d6fe0;
+  --surface-selected: #e3eefc;
+  --font-sans-override: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+:root[data-theme='dark'] {
+  --accent: #4a9cff;
+  --accent-ink: #0f0133;
+  --surface-selected: #14264a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --accent: #4a9cff;
+    --accent-ink: #0f0133;
+    --surface-selected: #14264a;
+  }
+}
+body {
+  font-family: var(--font-sans-override);
+}

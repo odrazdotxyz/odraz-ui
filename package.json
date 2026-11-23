@@ -13,6 +13,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
+    "build:odraz": "pnpm build && node scripts/pack.mjs odraz",
     "test": "vitest run",
     "api:sync": "node scripts/sync-api.mjs",
     "api:generate": "openapi-typescript api/openapi.yaml -o src/api/schema.d.ts"

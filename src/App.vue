@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { onAuthLost } from '@/api/client'
-import { defaultConfig, loadConfig, type AppConfig } from '@/lib/config'
+import { applyConfig, defaultConfig, loadConfig, type AppConfig } from '@/lib/config'
 import LoginView from '@/shell/LoginView.vue'
 import Toasts from '@/shell/Toasts.vue'
 import ShellLayout from '@/shell/ShellLayout.vue'
@@ -24,7 +24,7 @@ onAuthLost(() => {
 
 onMounted(async () => {
   config.value = await loadConfig()
-  document.title = config.value.name
+  applyConfig(config.value)
   try {
     await session.refresh()
     if (session.authenticated) await Promise.all([drives.refresh(), photos.refresh(), editor.refresh()])
