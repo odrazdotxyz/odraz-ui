@@ -42,14 +42,21 @@ const csrf: Middleware = {
 }
 
 /** The typed client: its paths and shapes come from api/openapi.yaml (see `pnpm api:generate`), never hand-written. */
-export const api = createClient<paths>({ baseUrl: '', credentials: 'same-origin' })
+export const api = createClient<paths>({
+  baseUrl: typeof location !== 'undefined' ? location.origin : '',
+  credentials: 'same-origin',
+  fetch: (req) => globalThis.fetch(req), // looked up per call, so tests can replace it
+})
 api.use(csrf)
 
-/** Unwraps a typed result: the data, or an ApiError. */
+/** Unwraps a typed result: the data, or an ApiError. (openapi-fetch has already read the body, so use its `error`.) */
 export async function unwrap<T>(p: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   const r = await p
-  if (!r.response.ok || r.data === undefined) throw await toApiError(r.response)
-  return r.data
+  if (r.response.ok && r.data !== undefined) return r.data
+  if (r.response.status === 401) authLost()
+  const e = r.error as { error?: string; code?: string } | undefined
+  if (e && typeof e === 'object' && typeof e.error === 'string') throw new ApiError(e.error, r.response.status, e.code)
+  throw await toApiError(r.response)
 }
 
 /** A plain POST/PUT/DELETE where the answer does not matter (the gateway answers {"ok":true}). */

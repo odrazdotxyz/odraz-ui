@@ -7,8 +7,9 @@ import VendorBadge from '@/shell/VendorBadge.vue'
 import type { Entry } from './browse'
 import type { useSelection } from './selection'
 
-defineProps<{ entries: Entry[]; selection: ReturnType<typeof useSelection> }>()
-const emit = defineEmits<{ open: [Entry] }>()
+const props = defineProps<{ entries: Entry[]; selection: ReturnType<typeof useSelection>; readOnly?: (e: Entry) => boolean }>()
+const emit = defineEmits<{ open: [Entry]; rename: [Entry]; move: [Entry]; copy: [Entry]; remove: [Entry] }>()
+const ro = (e: Entry) => !!props.readOnly?.(e)
 </script>
 
 <template>
@@ -20,8 +21,8 @@ const emit = defineEmits<{ open: [Entry] }>()
         </th>
         <th class="py-2 font-normal">Name</th>
         <th class="w-28 py-2 text-right font-normal max-sm:hidden">Size</th>
-        <th class="w-44 py-2 pl-6 font-normal max-md:hidden">Modified</th>
-        <th class="w-10 py-2" />
+        <th class="w-48 py-2 pl-6 font-normal max-md:hidden">Modified</th>
+        <th class="w-44 py-2" />
       </tr>
     </thead>
     <tbody>
@@ -39,9 +40,15 @@ const emit = defineEmits<{ open: [Entry] }>()
           </button>
         </td>
         <td class="py-1.5 text-right text-muted tabular-nums max-sm:hidden">{{ e.isSpace ? (e.used != null ? fmtSize(e.used) : '') : e.isDir ? '' : fmtSize(e.size) }}</td>
-        <td class="py-1.5 pl-6 text-muted max-md:hidden">{{ fmtDate(e.modTime) }}</td>
-        <td class="py-1.5 text-right">
-          <a v-if="!e.isDir" class="iconbtn" :href="fileUrl(e)" :aria-label="`Download ${e.name}`" title="Download"><Icon name="download" /></a>
+        <td class="whitespace-nowrap py-1.5 pl-6 text-muted max-md:hidden">{{ fmtDate(e.modTime) }}</td>
+        <td class="whitespace-nowrap py-1.5 text-right">
+          <template v-if="!e.isSpace">
+            <a v-if="!e.isDir" class="iconbtn" :href="fileUrl(e)" :aria-label="`Download ${e.name}`" title="Download"><Icon name="download" /></a>
+            <button type="button" class="iconbtn" :aria-label="`Rename ${e.name}`" title="Rename" :disabled="ro(e)" @click="emit('rename', e)"><Icon name="pencil" /></button>
+            <button type="button" class="iconbtn" :aria-label="`Move ${e.name}`" title="Move" :disabled="ro(e)" @click="emit('move', e)"><Icon name="move" /></button>
+            <button type="button" class="iconbtn" :aria-label="`Copy ${e.name}`" title="Copy" @click="emit('copy', e)"><Icon name="copy" /></button>
+            <button type="button" class="iconbtn" :aria-label="`Delete ${e.name}`" title="Delete" :disabled="ro(e)" @click="emit('remove', e)"><Icon name="trash" /></button>
+          </template>
         </td>
       </tr>
     </tbody>

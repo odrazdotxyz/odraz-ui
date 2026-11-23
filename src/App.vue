@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { onAuthLost } from '@/api/client'
 import { defaultConfig, loadConfig, type AppConfig } from '@/lib/config'
 import LoginView from '@/shell/LoginView.vue'
+import Toasts from '@/shell/Toasts.vue'
 import ShellLayout from '@/shell/ShellLayout.vue'
 import { useDrives } from '@/stores/drives'
 import { useSession } from '@/stores/session'
@@ -38,5 +39,8 @@ watch(
 <template>
   <div v-if="!session.loaded" class="grid h-full place-items-center text-muted" role="status">Loading…</div>
   <ShellLayout v-else-if="session.authenticated" :config="config" />
-  <LoginView v-else :config="config" />
+  <template v-else>
+    <LoginView :config="config" />
+    <Toasts />
+  </template>
 </template>
