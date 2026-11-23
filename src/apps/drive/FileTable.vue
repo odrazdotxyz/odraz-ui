@@ -1,0 +1,49 @@
+<script setup lang="ts">
+import { fileUrl } from '@/api/urls'
+import { fmtDate, fmtSize } from '@/lib/format'
+import { iconFor } from '@/lib/icons'
+import Icon from '@/shell/Icon.vue'
+import VendorBadge from '@/shell/VendorBadge.vue'
+import type { Entry } from './browse'
+import type { useSelection } from './selection'
+
+defineProps<{ entries: Entry[]; selection: ReturnType<typeof useSelection> }>()
+const emit = defineEmits<{ open: [Entry] }>()
+</script>
+
+<template>
+  <table class="w-full border-collapse text-left">
+    <thead>
+      <tr class="border-b border-line text-muted">
+        <th class="w-9 py-2 pl-1 font-normal">
+          <input type="checkbox" aria-label="Select all" :checked="selection.count.value > 0 && selection.count.value === entries.filter((e) => !e.isSpace).length" @change="($event.target as HTMLInputElement).checked ? selection.selectAll() : selection.clear()" />
+        </th>
+        <th class="py-2 font-normal">Name</th>
+        <th class="w-28 py-2 text-right font-normal max-sm:hidden">Size</th>
+        <th class="w-44 py-2 pl-6 font-normal max-md:hidden">Modified</th>
+        <th class="w-10 py-2" />
+      </tr>
+    </thead>
+    <tbody>
+      <tr v-for="e in entries" :key="`${e.acct}|${e.drive}|${e.path}`" class="border-b border-line" :class="selection.isSelected(e) ? 'bg-selected' : 'hover:bg-hover'">
+        <td class="py-1.5 pl-1">
+          <input v-if="!e.isSpace" type="checkbox" :aria-label="`Select ${e.name}`" :checked="selection.isSelected(e)" @click.stop="selection.toggle(e, ($event as MouseEvent).shiftKey)" />
+        </td>
+        <td class="py-1.5">
+          <button type="button" class="flex min-w-0 items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink" @click="emit('open', e)">
+            <span class="relative inline-flex text-muted">
+              <Icon :name="iconFor(e)" :size="18" />
+              <span class="absolute -bottom-1 -right-1.5 rounded-full bg-surface p-px"><VendorBadge :vendor="e.vendor" :size="12" /></span>
+            </span>
+            <span class="truncate">{{ e.name }}</span>
+          </button>
+        </td>
+        <td class="py-1.5 text-right text-muted tabular-nums max-sm:hidden">{{ e.isSpace ? (e.used != null ? fmtSize(e.used) : '') : e.isDir ? '' : fmtSize(e.size) }}</td>
+        <td class="py-1.5 pl-6 text-muted max-md:hidden">{{ fmtDate(e.modTime) }}</td>
+        <td class="py-1.5 text-right">
+          <a v-if="!e.isDir" class="iconbtn" :href="fileUrl(e)" :aria-label="`Download ${e.name}`" title="Download"><Icon name="download" /></a>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</template>

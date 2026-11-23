@@ -1,0 +1,21 @@
+<script setup lang="ts">
+import type { AppConfig } from '@/lib/config'
+import { useSession } from '@/stores/session'
+import AccountButton from './AccountButton.vue'
+import ThemeSwitch from './ThemeSwitch.vue'
+
+defineProps<{ config: AppConfig }>()
+const session = useSession()
+</script>
+
+<template>
+  <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-4">
+    <RouterLink to="/" class="flex items-center gap-2 text-ink no-underline">
+      <img v-if="config.logo" :src="config.logo" alt="" class="h-7" />
+      <span class="text-[17px] font-semibold">{{ config.name }}</span>
+    </RouterLink>
+    <div class="flex-1" />
+    <AccountButton v-for="b in session.backends" :key="b.id" :backend="b" />
+    <ThemeSwitch />
+  </header>
+</template>
