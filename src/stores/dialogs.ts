@@ -7,7 +7,7 @@ export type DialogRequest =
   | { kind: 'text'; title: string; label: string; value?: string; ok?: string }
   | { kind: 'confirm'; title: string; message: string; ok: string; danger?: boolean }
   | { kind: 'drive'; title: string; drives: Drive[]; preferred?: { acct: string; drive: string } }
-  | { kind: 'folder'; title: string; drives: Drive[]; start?: { acct: string; drive: string }; startDir?: string; ok: (dir: string, drive: Drive) => string; allowRoot?: boolean }
+  | { kind: 'folder'; title: string; drives: Drive[]; start?: { acct: string; drive: string }; startDir?: string; ok: (dir: string, drive: Drive) => string; allowRoot?: boolean; hideOption?: boolean }
   | { kind: 'preview'; entry: Entry }
 
 let resolver: ((v: unknown) => void) | null = null
@@ -34,5 +34,5 @@ export const useDialogs = defineStore('dialogs', {
 export const askText = (o: Omit<Extract<DialogRequest, { kind: 'text' }>, 'kind'>) => useDialogs().ask<string>({ kind: 'text', ...o })
 export const confirmBox = async (o: Omit<Extract<DialogRequest, { kind: 'confirm' }>, 'kind'>) => (await useDialogs().ask<boolean>({ kind: 'confirm', ...o })) === true
 export const chooseDrive = (o: Omit<Extract<DialogRequest, { kind: 'drive' }>, 'kind'>) => useDialogs().ask<Drive>({ kind: 'drive', ...o })
-export const chooseFolder = (o: Omit<Extract<DialogRequest, { kind: 'folder' }>, 'kind'>) => useDialogs().ask<{ drive: Drive; folder: string }>({ kind: 'folder', ...o })
+export const chooseFolder = (o: Omit<Extract<DialogRequest, { kind: 'folder' }>, 'kind'>) => useDialogs().ask<{ drive: Drive; folder: string; hide: boolean }>({ kind: 'folder', ...o })
 export const showPreview = (entry: Entry) => useDialogs().ask<void>({ kind: 'preview', entry })

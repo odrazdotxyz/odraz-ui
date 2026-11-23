@@ -2,26 +2,24 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { zipUrl } from '@/api/urls'
-import { parentOf } from '@/lib/format'
 import { categoryOfKind, drivesOf, isCategory, type Category } from '@/lib/groups'
 import { useDrives } from '@/stores/drives'
-import { chooseDrive, chooseFolder, askText, confirmBox, showPreview } from '@/stores/dialogs'
-import { useToasts } from '@/stores/toasts'
-import { useUploads } from '@/stores/uploads'
+import { usePhotos } from '@/stores/photos'
+import { chooseDrive, showPreview } from '@/stores/dialogs'
 import Icon from '@/shell/Icon.vue'
 import Breadcrumbs from './Breadcrumbs.vue'
 import { isHidden, listFolder, loadCategory, byName, type Entry } from './browse'
 import FileTable from './FileTable.vue'
 import NewMenu from './NewMenu.vue'
 import SelectionBar from './SelectionBar.vue'
-import { createFolder, moveOrCopy, removeEntries, renameEntry, uploadFile, type Target } from './ops'
+import { useFileActions } from './actions'
+import type { Target } from './ops'
 import { useSelection } from './selection'
 
 const route = useRoute()
 const router = useRouter()
 const drives = useDrives()
-const toasts = useToasts()
-const uploads = useUploads()
+const photos = usePhotos()
 
 const entries = ref<Entry[]>([])
 const loading = ref(true)
@@ -43,8 +41,14 @@ const cat = computed<Category>(() => {
 })
 const drive = computed(() => (loc.value ? drives.byId(loc.value.acct, loc.value.drive) : undefined))
 
-const hiddenCount = computed(() => entries.value.filter(isHidden).length)
-const shown = computed(() => (showHidden.value ? entries.value : entries.value.filter((e) => !isHidden(e))))
+/** Dot-folders, and a chosen Photos folder when its mapping says to hide it from the plain file views. */
+const hidden = (e: Entry) => {
+  if (isHidden(e)) return true
+  const m = photos.mappingOf(e.acct, e.drive)
+  return !!(m && m.hideInFiles && e.isDir && e.path === m.folder)
+}
+const hiddenCount = computed(() => entries.value.filter(hidden).length)
+const shown = computed(() => (showHidden.value ? entries.value : entries.value.filter((e) => !hidden(e))))
 const selection = useSelection(() => shown.value)
 
 async function load() {
@@ -106,45 +110,12 @@ async function pickTarget(title: string): Promise<Target | null> {
   return { acct: d.acct, drive: d.id, dir: '/' }
 }
 
-async function newFolder() {
-  const t = await pickTarget('Create the folder on')
-  if (!t) return
-  const name = await askText({ title: 'New folder', label: 'Folder name', ok: 'Create' })
-  if (!name) return
-  try {
-    await createFolder(t, name)
-    toasts.show(`Created ${name}`)
-    await load()
-  } catch (e) {
-    toasts.fail(e)
-  }
-}
-
-async function upload(list: File[]) {
+const actions = useFileActions({ reload: load, selection })
+const { rename, moveCopy, remove } = actions
+const newFolder = async () => actions.newFolder(await pickTarget('Create the folder on'))
+const upload = async (list: File[]) => {
   if (!canAdd.value || !list.length) return
-  const t = await pickTarget('Upload to')
-  if (!t) return
-  let ok = 0
-  for (const file of list) {
-    const id = uploads.start(file.name)
-    const prog = (f: number) => uploads.progress(id, f)
-    try {
-      try {
-        await uploadFile(file, t, false, prog)
-      } catch (e) {
-        if ((e as { code?: string }).code !== 'exists') throw e
-        if (!(await confirmBox({ title: 'Replace file?', message: `“${file.name}” already exists in this folder.`, ok: 'Replace', danger: true }))) continue
-        await uploadFile(file, t, true, prog)
-      }
-      ok++
-    } catch (e) {
-      toasts.fail(new Error(`${file.name}: ${(e as Error).message}`))
-    } finally {
-      uploads.finish(id)
-    }
-  }
-  if (ok) toasts.show(`Uploaded ${ok} ${ok === 1 ? 'file' : 'files'}`)
-  await Promise.all([load(), drives.refresh().catch(() => {})])
+  actions.upload(list, await pickTarget('Upload to'))
 }
 const fileInput = ref<HTMLInputElement>()
 const onPicked = () => {
@@ -177,48 +148,6 @@ const onDrop = (ev: DragEvent) => {
   upload([...ev.dataTransfer.files])
 }
 
-// ---- acting on entries (one row, or everything ticked) ----
-async function rename(e: Entry) {
-  const name = await askText({ title: 'Rename', label: 'New name', value: e.name, ok: 'Rename' })
-  if (!name || name === e.name) return
-  try {
-    await renameEntry(e, name)
-    toasts.show(`Renamed to ${name}`)
-    await load()
-  } catch (x) {
-    toasts.fail(x)
-  }
-}
-async function moveCopy(kind: 'move' | 'copy', items: Entry[]) {
-  const ds = drives.drives.filter((d) => !d.readOnly)
-  const first = items[0]
-  if (!first || !ds.length) return
-  const verb = kind === 'move' ? 'Move' : 'Copy'
-  const dest = await chooseFolder({ title: `${verb} ${items.length === 1 ? '“' + first.name + '”' : items.length + ' items'} to`, drives: ds, start: { acct: first.acct, drive: first.drive }, startDir: first.isSpace ? '/' : parentOf(first.path), allowRoot: true, ok: (dir, d) => `${verb} to ${dir === '/' ? d.name : dir.slice(dir.lastIndexOf('/') + 1)}` })
-  if (!dest) return
-  const cross = items.some((e) => e.acct !== dest.drive.acct || e.drive !== dest.drive.id)
-  if (cross) toasts.show(`${kind === 'move' ? 'Moving' : 'Copying'} between servers goes through the gateway and can take a while…`)
-  const r = await moveOrCopy(kind, items, { acct: dest.drive.acct, drive: dest.drive.id, dir: dest.folder })
-  if (r.done) toasts.show(`${kind === 'move' ? 'Moved' : 'Copied'} ${r.done} ${r.done === 1 ? 'item' : 'items'}`)
-  r.failed.forEach((f) => toasts.show(`${f.name}: ${f.message}`, true))
-  selection.clear()
-  await Promise.all([load(), drives.refresh().catch(() => {})])
-}
-async function remove(items: Entry[]) {
-  const one = items.length === 1 ? items[0]! : null
-  const ok = await confirmBox({
-    title: one ? `Delete ${one.isDir ? 'folder' : 'file'}?` : `Delete ${items.length} items?`,
-    message: one ? `“${one.name}”${one.isDir ? ' and everything in it' : ''} will be deleted.` : 'They, and everything inside any folders, will be deleted.',
-    ok: 'Delete',
-    danger: true,
-  })
-  if (!ok) return
-  const r = await removeEntries(items)
-  if (r.done) toasts.show(`Deleted ${r.done} ${r.done === 1 ? 'item' : 'items'}`)
-  r.failed.forEach((f) => toasts.show(`${f.name}: ${f.message}`, true))
-  selection.clear()
-  await Promise.all([load(), drives.refresh().catch(() => {})])
-}
 const selectedReadOnly = computed(() => selection.items.value.some((e) => isRO(e)))
 
 // reload when the place changes, or when the drives become known (the first load can come before them)

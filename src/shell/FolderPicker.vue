@@ -10,8 +10,9 @@ import VendorBadge from './VendorBadge.vue'
 
 // Browse a drive's folders and pick one, creating one on the way if needed. Used as the destination chooser for
 // Move and Copy (and, later, to choose the Photos folder).
-const props = defineProps<{ drives: Drive[]; start?: { acct: string; drive: string }; startDir?: string; ok: (dir: string, drive: Drive) => string; allowRoot?: boolean }>()
-const emit = defineEmits<{ pick: [{ drive: Drive; folder: string }]; cancel: [] }>()
+const props = defineProps<{ drives: Drive[]; start?: { acct: string; drive: string }; startDir?: string; ok: (dir: string, drive: Drive) => string; allowRoot?: boolean; hideOption?: boolean }>()
+const emit = defineEmits<{ pick: [{ drive: Drive; folder: string; hide: boolean }]; cancel: [] }>()
+const hide = ref(true)
 const toasts = useToasts()
 
 const idx = ref(Math.max(0, props.drives.findIndex((d) => props.start && d.acct === props.start.acct && d.id === props.start.drive)))
@@ -53,7 +54,7 @@ onMounted(show)
 </script>
 
 <template>
-  <form class="grid gap-3" @submit.prevent="canUse && emit('pick', { drive, folder: dir })">
+  <form class="grid gap-3" @submit.prevent="canUse && emit('pick', { drive, folder: dir, hide })">
     <label v-if="drives.length > 1" class="grid gap-1">
       <span class="text-[13px] text-muted">Server</span>
       <select v-model.number="idx" class="field" aria-label="Server" @change="dir = '/'">
@@ -80,6 +81,7 @@ onMounted(show)
       <input v-model="newName" type="text" class="field" placeholder="New folder name" aria-label="New folder name" @keydown.enter.prevent="create" />
       <button type="button" class="btn" @click="create"><Icon name="folderPlus" /> Create</button>
     </div>
+    <label v-if="hideOption" class="flex items-center gap-2 text-[13px]"><input v-model="hide" type="checkbox" /> Hide this folder from Personal (it stays reachable with “Show hidden”)</label>
     <div class="flex justify-end gap-2">
       <button type="button" class="btn" @click="emit('cancel')">Cancel</button>
       <button class="btn btn-primary" :disabled="!canUse">{{ ok(dir, drive) }}</button>

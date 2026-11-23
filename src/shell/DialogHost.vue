@@ -50,7 +50,7 @@ const title = computed(() => {
         <button class="btn btn-primary">Continue</button>
       </div>
     </form>
-    <FolderPicker v-else-if="cur.kind === 'folder'" :drives="cur.drives" :start="cur.start" :start-dir="cur.startDir" :ok="cur.ok" :allow-root="cur.allowRoot" @pick="d.answer($event)" @cancel="close" />
+    <FolderPicker v-else-if="cur.kind === 'folder'" :drives="cur.drives" :start="cur.start" :start-dir="cur.startDir" :ok="cur.ok" :allow-root="cur.allowRoot" :hide-option="cur.hideOption" @pick="d.answer($event)" @cancel="close" />
     <PreviewBody v-else-if="cur.kind === 'preview'" :entry="cur.entry" @close="close" />
   </Modal>
 </template>

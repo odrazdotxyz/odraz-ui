@@ -6,15 +6,18 @@ import LoginView from '@/shell/LoginView.vue'
 import Toasts from '@/shell/Toasts.vue'
 import ShellLayout from '@/shell/ShellLayout.vue'
 import { useDrives } from '@/stores/drives'
+import { usePhotos } from '@/stores/photos'
 import { useSession } from '@/stores/session'
 
 const session = useSession()
 const drives = useDrives()
+const photos = usePhotos()
 const config = ref<AppConfig>(defaultConfig)
 
 onAuthLost(() => {
   session.markSignedOut()
   drives.clear()
+  photos.clear()
 })
 
 onMounted(async () => {
@@ -22,7 +25,7 @@ onMounted(async () => {
   document.title = config.value.name
   try {
     await session.refresh()
-    if (session.authenticated) await drives.refresh()
+    if (session.authenticated) await Promise.all([drives.refresh(), photos.refresh()])
   } catch {
     session.loaded = true // the gateway is unreachable: show the sign-in, whose calls will say so
   }
@@ -31,7 +34,7 @@ onMounted(async () => {
 watch(
   () => session.connected.length,
   async (n) => {
-    if (n > 0) await drives.refresh().catch(() => {})
+    if (n > 0) await Promise.all([drives.refresh(), photos.refresh()]).catch(() => {})
   },
 )
 </script>

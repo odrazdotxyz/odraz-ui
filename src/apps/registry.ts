@@ -21,11 +21,19 @@ export type NavEntry =
   | { kind: 'item'; id: string; label: string; icon: IconName; to: string; match?: NavItem['match'] }
   | { kind: 'group'; id: string; label: string; icon: IconName; items: NavItem[] }
 
+/** A card on the Settings page, contributed by an app. */
+export interface SettingsSection {
+  id: string
+  component: () => Promise<{ default: Component }>
+}
+
 export interface OdrazApp {
   id: string
   name: string
   routes: RouteRecordRaw[]
   nav: NavEntry[]
+  /** Cards for the Settings page (the shell lists every app's sections). */
+  settings?: SettingsSection[]
   /** The app's default route, used when the shell has to pick somewhere to land. */
   home: string
 }

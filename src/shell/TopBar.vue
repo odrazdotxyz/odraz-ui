@@ -2,6 +2,7 @@
 import type { AppConfig } from '@/lib/config'
 import { useSession } from '@/stores/session'
 import AccountButton from './AccountButton.vue'
+import Icon from './Icon.vue'
 import ThemeSwitch from './ThemeSwitch.vue'
 
 defineProps<{ config: AppConfig }>()
@@ -17,5 +18,6 @@ const session = useSession()
     <div class="flex-1" />
     <AccountButton v-for="b in session.backends" :key="b.id" :backend="b" />
     <ThemeSwitch />
+    <RouterLink to="/settings" class="iconbtn" active-class="!bg-selected !text-accent" aria-label="Settings" title="Settings"><Icon name="settings" :size="18" /></RouterLink>
   </header>
 </template>

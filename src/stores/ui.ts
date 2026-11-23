@@ -28,12 +28,17 @@ export const useUi = defineStore('ui', {
     theme: read<Theme>('theme', 'system'),
     navOpen: { drives: true, ...read<Record<string, boolean>>('navOpen', {}) } as Record<string, boolean>,
     showHidden: false,
+    photoView: read<'gallery' | 'folders'>('photoView', 'gallery'),
   }),
   actions: {
     setTheme(t: Theme) {
       this.theme = t
       write('theme', t)
       applyTheme(t)
+    },
+    setPhotoView(v: 'gallery' | 'folders') {
+      this.photoView = v
+      write('photoView', v)
     },
     toggleNav(id: string) {
       this.navOpen[id] = !this.navOpen[id]
