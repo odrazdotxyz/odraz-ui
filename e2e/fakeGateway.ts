@@ -11,6 +11,8 @@ export interface FakeOptions {
   backends?: { id: string; vendor: 'opencloud' | 'nextcloud'; oidc?: boolean }[]
   signedIn?: boolean
   editor?: boolean
+  /** Every drive read-only, as on a gateway started with -read-only. */
+  readOnly?: boolean
   /** The credentials the fake accepts. */
   user?: string
   token?: string
@@ -68,7 +70,7 @@ export class FakeGateway {
   }
   private drive(acct: string) {
     const b = this.backends.find((x) => x.id === acct)!
-    return { acct, vendor: b.vendor, id: 'personal', name: this.opts.user, kind: 'personal', readOnly: false, used: 1048576, total: 5368709120 }
+    return { acct, vendor: b.vendor, id: 'personal', name: this.opts.user, kind: 'personal', readOnly: !!this.opts.readOnly, used: 1048576, total: 5368709120 }
   }
 
   async install(page: Page) {

@@ -145,6 +145,17 @@ test.describe('file operations', () => {
   })
 })
 
+test.describe('a read-only gateway', () => {
+  test('nothing offers a change, copy included, because there is nowhere to copy to', async ({ page }) => {
+    await start(page, { readOnly: true })
+    await expect(nameCell(page, 'Documents')).toBeVisible()
+    for (const label of ['Rename Documents', 'Move Documents', 'Copy Documents', 'Delete Documents']) await expect(page.getByRole('button', { name: label })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'New' })).toBeDisabled()
+    await page.getByRole('checkbox', { name: 'Select Documents' }).click()
+    for (const label of ['Move', 'Copy', 'Delete']) await expect(page.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: label })).toBeDisabled()
+  })
+})
+
 test.describe('document editor', () => {
   test('no editor configured: no Edit action', async ({ page }) => {
     await start(page, { editor: false, files: { 'nextcloud/letter.docx': 'x' } })

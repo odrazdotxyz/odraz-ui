@@ -7,10 +7,12 @@ import VendorBadge from '@/shell/VendorBadge.vue'
 import type { Entry } from './browse'
 import { editKind } from './editable'
 import { useEditor } from '@/stores/editor'
+import { useDrives } from '@/stores/drives'
 import type { useSelection } from './selection'
 
 const props = defineProps<{ entries: Entry[]; selection: ReturnType<typeof useSelection>; readOnly?: (e: Entry) => boolean }>()
 const editor = useEditor()
+const drives = useDrives()
 const canEdit = (e: Entry) => editor.status.configured && !e.isSpace && editKind(e.name, e.isDir)
 const emit = defineEmits<{ edit: [Entry]; open: [Entry]; rename: [Entry]; move: [Entry]; copy: [Entry]; remove: [Entry] }>()
 const ro = (e: Entry) => !!props.readOnly?.(e)
@@ -51,7 +53,7 @@ const ro = (e: Entry) => !!props.readOnly?.(e)
             <button v-if="canEdit(e)" type="button" class="iconbtn" :aria-label="`${canEdit(e) === 'edit' && !ro(e) ? 'Edit' : 'Open in editor'} ${e.name}`" :title="canEdit(e) === 'edit' && !ro(e) ? 'Edit' : 'Open in editor'" @click="emit('edit', e)"><Icon name="fileEdit" /></button>
             <button type="button" class="iconbtn" :aria-label="`Rename ${e.name}`" title="Rename" :disabled="ro(e)" @click="emit('rename', e)"><Icon name="pencil" /></button>
             <button type="button" class="iconbtn" :aria-label="`Move ${e.name}`" title="Move" :disabled="ro(e)" @click="emit('move', e)"><Icon name="move" /></button>
-            <button type="button" class="iconbtn" :aria-label="`Copy ${e.name}`" title="Copy" @click="emit('copy', e)"><Icon name="copy" /></button>
+            <button type="button" class="iconbtn" :aria-label="`Copy ${e.name}`" title="Copy" :disabled="!drives.canWrite" @click="emit('copy', e)"><Icon name="copy" /></button>
             <button type="button" class="iconbtn" :aria-label="`Delete ${e.name}`" title="Delete" :disabled="ro(e)" @click="emit('remove', e)"><Icon name="trash" /></button>
           </template>
         </td>
