@@ -36,7 +36,7 @@ watch(
   <div v-if="editor.current" class="fixed inset-0 z-50 flex flex-col bg-page" role="dialog" :aria-label="`Editing ${editor.current.entry.name}`">
     <div class="flex items-center gap-3 border-b border-line bg-surface px-4 py-2">
       <b>{{ editor.current.entry.name }}</b>
-      <span class="text-[13px] text-muted">{{ editor.current.session.mode === 'edit' ? 'Editing' : 'View only' }} · saved to {{ vendorName(editor.current.entry.vendor) }}</span>
+      <span class="text-[13px] text-muted">{{ editor.current.session.mode === 'edit' ? `Editing · saved to ${vendorName(editor.current.entry.vendor)}` : 'View only' }}</span>
       <span class="flex-1" />
       <button type="button" class="btn btn-primary" @click="editor.close()">Close</button>
     </div>
