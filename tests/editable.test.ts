@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editKind } from '@/apps/drive/editable'
+import { editKind, opensInEditorOnClick } from '@/apps/drive/editable'
 
 describe('editKind', () => {
   it('edits Office, OpenDocument and plain text', () => {
@@ -12,5 +12,9 @@ describe('editKind', () => {
     expect(editKind('a.png')).toBeNull()
     expect(editKind('docx')).toBeNull()
     expect(editKind('x.docx', true)).toBeNull()
+  })
+  it('a click opens documents in the editor but shows text and CSV in the preview', () => {
+    for (const n of ['a.docx', 'b.xlsx', 'c.pptx', 'd.pdf']) expect(opensInEditorOnClick(n)).toBe(true)
+    for (const n of ['a.txt', 'b.CSV', 'c.png', 'd.md']) expect(opensInEditorOnClick(n)).toBe(false)
   })
 })

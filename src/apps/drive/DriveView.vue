@@ -5,7 +5,7 @@ import { zipUrl } from '@/api/urls'
 import { categoryOfKind, drivesOf, isCategory, type Category } from '@/lib/groups'
 import { useDrives } from '@/stores/drives'
 import { useEditor } from '@/stores/editor'
-import { editKind } from './editable'
+import { opensInEditorOnClick } from './editable'
 import { usePhotos } from '@/stores/photos'
 import { chooseDrive, showPreview } from '@/stores/dialogs'
 import Icon from '@/shell/Icon.vue'
@@ -86,7 +86,7 @@ async function load() {
 
 function open(e: Entry) {
   if (e.isDir) router.push({ path: '/drive/f', query: { acct: e.acct, drive: e.drive, path: e.path } })
-  else if (editor.status.configured && !e.isSpace && editKind(e.name)) editor.open(e)
+  else if (editor.status.configured && !e.isSpace && opensInEditorOnClick(e.name)) editor.open(e)
   else showPreview(e)
 }
 
