@@ -13,6 +13,7 @@ const emit = defineEmits<{ move: []; copy: []; remove: []; clear: [] }>()
     <b>{{ count }} selected</b>
     <span class="flex-1" />
     <a class="btn" :href="zipHref"><Icon name="download" /> Download .zip</a>
+    <slot />
     <button type="button" class="btn" :disabled="readOnly" @click="emit('move')"><Icon name="move" /> Move</button>
     <button type="button" class="btn" :disabled="!drives.canWrite" @click="emit('copy')"><Icon name="copy" /> Copy</button>
     <button type="button" class="btn" :disabled="readOnly" @click="emit('remove')"><Icon name="trash" /> Delete</button>

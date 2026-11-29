@@ -39,9 +39,14 @@ export function useSelection(shown: () => Entry[]) {
     picked.value = next
     anchor.value = k
   }
+  /** After a reload: what is no longer listed is no longer selected. */
+  function prune(list: Entry[]) {
+    const there = new Map(list.map((e) => [keyOf(e), e]))
+    picked.value = new Map([...picked.value.keys()].flatMap((k) => (there.has(k) ? [[k, there.get(k)!] as const] : [])))
+  }
   function selectAll() {
     const items = shown().filter((e) => !e.isSpace)
     picked.value = new Map(items.map((e) => [keyOf(e), e]))
   }
-  return { picked, count, isSelected, toggle, selectAll, clear, items: computed(() => [...picked.value.values()]) }
+  return { picked, count, isSelected, toggle, selectAll, prune, clear, items: computed(() => [...picked.value.values()]) }
 }

@@ -1,24 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { FakeGateway, type FakeOptions } from './fakeGateway'
+import { noAxeViolations, start } from './support'
 
-const axeSource = readFileSync('node_modules/axe-core/axe.min.js', 'utf8')
-
-async function start(page: Page, opts: FakeOptions = {}) {
-  const gw = new FakeGateway({ signedIn: true, ...opts })
-  await gw.install(page)
-  await page.goto('/')
-  return gw
-}
 /** The Name cell of the row called n (a row's other cells repeat the name in their button labels). */
 const nameCell = (page: Page, n: string) => page.locator('tbody tr td:nth-child(2)').getByText(n, { exact: true })
 const names = (page: Page) => page.locator('tbody tr td:nth-child(2)').allInnerTexts().then((a) => a.map((s) => s.trim()))
-async function noAxeViolations(page: Page) {
-  await page.evaluate(axeSource)
-  const v = await page.evaluate(async () => (await (window as unknown as { axe: { run: (d: Document) => Promise<{ violations: { id: string; help: string }[] }> } }).axe.run(document)).violations.map((x) => `${x.id}: ${x.help}`))
-  expect(v, 'accessibility violations').toEqual([])
-}
-
 test.describe('signing in', () => {
   test('a wrong password is refused clearly, the right one opens Personal', async ({ page }) => {
     const gw = await start(page, { signedIn: false })

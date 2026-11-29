@@ -5,6 +5,7 @@ import { api, unwrap } from '@/api/client'
 import { zipUrl } from '@/api/urls'
 import type { components } from '@/api/schema'
 import { kindOf, type Kind } from '@/lib/kind'
+import { useArchiveQueue } from '@/stores/archiveQueue'
 import { chooseDrive, showPreview } from '@/stores/dialogs'
 import { useDrives } from '@/stores/drives'
 import { usePhotos } from '@/stores/photos'
@@ -17,6 +18,9 @@ import NewMenu from '../drive/NewMenu.vue'
 import type { Target } from '../drive/ops'
 import SelectionBar from '../drive/SelectionBar.vue'
 import { useSelection } from '../drive/selection'
+import { archiveSelection } from './archive/archiveAction'
+import ConnectDialog from './archive/ConnectDialog.vue'
+import ProgressStrip from './archive/ProgressStrip.vue'
 import { choosePhotosFolder } from './choose'
 import PhotoTile from './PhotoTile.vue'
 
@@ -50,11 +54,14 @@ const tag = (e: components['schemas']['Entry'], acct: string, dv: string): Tile 
   return { ...t, kind: kindOf(t) }
 }
 
-async function load() {
+/** `keep`: the same view read again, while work goes on: the selection stays and nothing flashes. */
+async function load(keep = false) {
   const mine = ++seq
-  loading.value = true
+  if (!keep) {
+    loading.value = true
+    selection.clear()
+  }
   errors.value = []
-  selection.clear()
   try {
     if (!photos.mappings.length) {
       items.value = []
@@ -84,7 +91,10 @@ async function load() {
     errors.value = [(e as Error).message]
     if (loc.value) router.replace('/photos')
   } finally {
-    if (mine === seq) loading.value = false
+    if (mine === seq) {
+      loading.value = false
+      selection.prune(shown.value)
+    }
   }
 }
 
@@ -98,7 +108,7 @@ async function pickTarget(title: string): Promise<Target | null> {
   const m = d && ms.find((x) => x.acct === d.acct && x.drive === d.id)
   return m ? { acct: m.acct, drive: m.drive, dir: m.folder } : null
 }
-const actions = useFileActions({ reload: load, selection })
+const actions = useFileActions({ reload: () => load(), selection })
 const newFolder = async () => actions.newFolder(await pickTarget('Create the folder on'))
 const upload = async (list: File[]) => {
   if (canAdd.value && list.length) actions.upload(list, await pickTarget('Upload to'))
@@ -142,8 +152,35 @@ function setView(v: 'gallery' | 'folders') {
   else load()
 }
 
-watch(() => [route.fullPath, photos.mappings.length, drives.drives.length], load)
-onMounted(load)
+// ---- archiving ----
+const queue = useArchiveQueue()
+const canArchive = computed(() => selection.items.value.every((e) => drives.byId(e.acct, e.drive)?.kind === 'personal' && !isRO(e)))
+async function archive() {
+  const picked = selection.items.value.map((e) => ({ acct: e.acct, drive: e.drive, path: e.path, name: e.name, size: e.size, isDir: e.isDir, mime: e.mime }))
+  if (await archiveSelection(picked)) selection.clear()
+}
+// what is archived leaves the listing: read again at most every two seconds, and when the work ends
+let soon: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => queue.revision,
+  () => {
+    soon ??= setTimeout(() => {
+      soon = undefined
+      load(true)
+    }, 2000)
+  },
+)
+watch(
+  () => queue.busy,
+  (busy) => !busy && load(true),
+)
+onBeforeUnmount(() => clearTimeout(soon))
+
+watch(
+  () => [route.fullPath, photos.mappings.length, drives.drives.length],
+  () => load(),
+)
+onMounted(() => load())
 const onKey = (ev: KeyboardEvent) => {
   if (ev.key === 'Escape' && selection.count.value) selection.clear()
 }
@@ -154,6 +191,7 @@ const selectedReadOnly = computed(() => selection.items.value.some((e) => isRO(e
 
 <template>
   <section class="relative min-h-[60vh]" @dragenter="onDragEnter" @dragover="(ev) => hasFiles(ev) && ev.preventDefault()" @dragleave="onDragLeave" @drop="onDrop">
+    <ConnectDialog />
     <div v-if="dropping" class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-[var(--scrim)] text-lg font-semibold text-white">Drop pictures to upload</div>
     <input ref="fileInput" type="file" multiple hidden accept="image/*,video/*" @change="onPicked" />
 
@@ -168,8 +206,11 @@ const selectedReadOnly = computed(() => selection.items.value.some((e) => isRO(e
 
     <template v-else>
       <h1 v-if="!loc" class="sr-only">Photos</h1>
+      <ProgressStrip />
       <Breadcrumbs v-if="loc" root-label="Photos" root-to="/photos" folder-path="/photos/f" :drive="drive ? { acct: drive.acct, id: drive.id, name: drive.name } : null" :path="loc.path" />
-      <SelectionBar v-if="selection.count.value" :count="selection.count.value" :read-only="selectedReadOnly" :zip-href="zipUrl(selection.items.value)" @move="actions.moveCopy('move', selection.items.value)" @copy="actions.moveCopy('copy', selection.items.value)" @remove="actions.remove(selection.items.value)" @clear="selection.clear()" />
+      <SelectionBar v-if="selection.count.value" :count="selection.count.value" :read-only="selectedReadOnly" :zip-href="zipUrl(selection.items.value)" @move="actions.moveCopy('move', selection.items.value)" @copy="actions.moveCopy('copy', selection.items.value)" @remove="actions.remove(selection.items.value)" @clear="selection.clear()">
+        <button v-if="drives.canWrite" type="button" class="btn" :disabled="!canArchive" @click="archive"><Icon name="archive" /> Archive</button>
+      </SelectionBar>
       <div v-else class="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <div><NewMenu :disabled="!canAdd" @folder="newFolder" @upload="fileInput?.click()" /></div>
         <div class="inline-flex overflow-hidden rounded-ui border border-line-strong" role="group" aria-label="Photos view">
@@ -178,6 +219,7 @@ const selectedReadOnly = computed(() => selection.items.value.some((e) => isRO(e
         </div>
         <div />
       </div>
+      <p v-if="selection.count.value && drives.canWrite && !canArchive" class="mb-2 text-[13px] text-muted">Only pictures on your own writable drive can be archived.</p>
       <p v-for="m in errors" :key="m" role="alert" class="mb-2 rounded-md border border-danger px-3 py-2 text-danger">{{ m }}</p>
       <p v-if="loading" class="py-10 text-center text-muted">Loading…</p>
       <p v-else-if="!shown.length" class="py-10 text-center text-muted">{{ gallery ? 'No pictures or videos in your photo folders yet.' : 'No pictures or videos here yet.' }}{{ canAdd ? ' Drop some here to upload.' : '' }}</p>

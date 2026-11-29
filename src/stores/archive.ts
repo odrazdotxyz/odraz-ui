@@ -8,7 +8,7 @@ import { useToasts } from './toasts'
 type Target = components['schemas']['ArchiveTarget']
 export type DriveTarget = Storage & DriveRef
 /** The connect form that is asked for, and why. */
-export type Prompt = { reason: string; prefill: Partial<TargetForm>; need?: Storage }
+export type Prompt = { reason: string; prefill: Partial<TargetForm>; need?: Storage; submit?: string }
 
 /** A storage as the gateway spells it, where an empty part is left out. */
 export const storageOf = (s: { endpoint?: string; bucket?: string; prefix?: string }): Storage => ({ endpoint: s.endpoint ?? '', bucket: s.bucket ?? '', prefix: s.prefix ?? '' })
@@ -60,7 +60,8 @@ export const useArchive = defineStore('archive', {
       } catch (e) {
         // Whatever answered must not make the page repeat the keys.
         const err = e as Error
-        for (const secret of [form.secretAccessKey, form.accessKeyId]) if (secret) err.message = err.message.replaceAll(secret, '…')
+        // (anything shorter than a real key would only cut words apart)
+        for (const secret of [form.secretAccessKey, form.accessKeyId]) if (secret.length >= 5) err.message = err.message.replaceAll(secret, '…')
         throw err
       }
       if (mine !== generation) return
@@ -92,14 +93,14 @@ export const useArchive = defineStore('archive', {
       return from ? storageOf(from) : {}
     },
     /** True once a storage (the one `need`ed, if given) is connected; asks for it if it is not. */
-    async ensureConnected(reason: string, need?: Storage): Promise<boolean> {
+    async ensureConnected(reason: string, need?: Storage, submit?: string): Promise<boolean> {
       const mine = generation
       await this.refreshTarget()
       if (!this.target?.configured) await this.refreshItems().catch(() => {}) // for what the drives name
       if (mine !== generation) return false
       if (this.target?.configured && (!need || sameStorage(need, storageOf(this.target)))) return true
       answer?.(false)
-      this.prompt = { reason, need, prefill: this.prefill(need) }
+      this.prompt = { reason, need, submit, prefill: this.prefill(need) }
       return new Promise<boolean>((resolve) => (answer = resolve))
     },
     answerPrompt(ok: boolean) {
