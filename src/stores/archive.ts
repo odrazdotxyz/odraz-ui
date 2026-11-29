@@ -1,0 +1,123 @@
+import { defineStore } from 'pinia'
+import { api, unwrap } from '@/api/client'
+import type { components } from '@/api/schema'
+import { sameStorage, storageName, type ArchivedItem, type Storage } from '@/lib/archive'
+import { forgetTargets, saveTarget, savedTarget, type DriveRef, type TargetForm } from '@/lib/remember'
+import { useToasts } from './toasts'
+
+type Target = components['schemas']['ArchiveTarget']
+export type DriveTarget = Storage & DriveRef
+/** The connect form that is asked for, and why. */
+export type Prompt = { reason: string; prefill: Partial<TargetForm>; need?: Storage }
+
+/** A storage as the gateway spells it, where an empty part is left out. */
+export const storageOf = (s: { endpoint?: string; bucket?: string; prefix?: string }): Storage => ({ endpoint: s.endpoint ?? '', bucket: s.bucket ?? '', prefix: s.prefix ?? '' })
+
+let generation = 0 // grows when the session's data is dropped: answers to older requests are ignored
+let answer: ((ok: boolean) => void) | null = null
+let reconnecting: Promise<void> | null = null
+
+/** What is archived, and the storage connected to this session. */
+export const useArchive = defineStore('archive', {
+  state: () => ({
+    items: [] as ArchivedItem[],
+    problems: [] as { acct: string; drive: string; path: string; error: string }[],
+    errors: {} as Record<string, string>,
+    targets: [] as DriveTarget[],
+    truncated: false,
+    target: null as Target | null,
+    loaded: false,
+    prompt: null as Prompt | null,
+  }),
+  actions: {
+    async refreshItems() {
+      const mine = generation
+      const r = await unwrap(api.GET('/api/v1/archive/items'))
+      if (mine !== generation) return
+      this.items = r.items ?? []
+      this.problems = r.problems ?? []
+      this.errors = r.errors ?? {}
+      this.targets = r.targets ?? []
+      this.truncated = !!r.truncated
+      this.loaded = true
+    },
+    async refreshTarget() {
+      const mine = generation
+      const t = await unwrap(api.GET('/api/v1/archive/target'))
+      if (mine === generation) this.target = t
+    },
+    async refresh() {
+      await Promise.all([this.refreshItems(), this.refreshTarget()])
+    },
+    /** Connects a storage; the gateway keeps it only if it works. It is then remembered or forgotten as asked. */
+    async connect(form: TargetForm, remember: boolean, drives: DriveRef[]) {
+      const mine = generation
+      const { pathStyle, ...rest } = form
+      const body = { ...rest, endpoint: rest.endpoint.trim(), bucket: rest.bucket.trim(), ...(pathStyle ? { pathStyle } : {}) }
+      let t: Target
+      try {
+        t = await unwrap(api.PUT('/api/v1/archive/target', { body }))
+      } catch (e) {
+        // Whatever answered must not make the page repeat the keys.
+        const err = e as Error
+        for (const secret of [form.secretAccessKey, form.accessKeyId]) if (secret) err.message = err.message.replaceAll(secret, '…')
+        throw err
+      }
+      if (mine !== generation) return
+      this.target = t
+      if (remember) saveTarget(drives, form)
+      else forgetTargets(drives) // an older one must not come back by itself
+      await this.refreshItems().catch(() => {}) // which items are in the connected storage
+    },
+    async check() {
+      this.target = await unwrap(api.POST('/api/v1/archive/target/check'))
+    },
+    async remove(drives: DriveRef[]) {
+      this.target = await unwrap(api.DELETE('/api/v1/archive/target'))
+      forgetTargets(drives)
+      await this.refreshItems().catch(() => {})
+    },
+    /** After sign-in: sends the remembered connection if the gateway has none. */
+    autoConnect(drives: DriveRef[]): Promise<void> {
+      reconnecting ??= (async () => {
+        const saved = savedTarget(drives)
+        if (!saved || saved === 'differ') return
+        await this.refreshTarget()
+        if (!this.target?.configured) await this.connect(saved, true, drives)
+      })().finally(() => (reconnecting = null))
+      return reconnecting
+    },
+    prefill(need?: Storage): Partial<TargetForm> {
+      const from = need ?? this.targets[0]
+      return from ? storageOf(from) : {}
+    },
+    /** True once a storage (the one `need`ed, if given) is connected; asks for it if it is not. */
+    async ensureConnected(reason: string, need?: Storage): Promise<boolean> {
+      const mine = generation
+      await this.refreshTarget()
+      if (!this.target?.configured) await this.refreshItems().catch(() => {}) // for what the drives name
+      if (mine !== generation) return false
+      if (this.target?.configured && (!need || sameStorage(need, storageOf(this.target)))) return true
+      answer?.(false)
+      this.prompt = { reason, need, prefill: this.prefill(need) }
+      return new Promise<boolean>((resolve) => (answer = resolve))
+    },
+    answerPrompt(ok: boolean) {
+      const need = this.prompt?.need
+      if (ok && need && !(this.target?.configured && sameStorage(need, storageOf(this.target)))) {
+        useToasts().show(`That is another storage. These items are kept in ${storageName(need)}.`, true)
+        ok = false
+      }
+      const r = answer
+      answer = null
+      this.prompt = null
+      r?.(ok)
+    },
+    clear() {
+      generation++
+      reconnecting = null
+      this.answerPrompt(false)
+      this.$reset()
+    },
+  },
+})

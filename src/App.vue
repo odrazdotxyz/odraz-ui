@@ -5,29 +5,47 @@ import { applyConfig, defaultConfig, loadConfig, type AppConfig } from '@/lib/co
 import LoginView from '@/shell/LoginView.vue'
 import Toasts from '@/shell/Toasts.vue'
 import ShellLayout from '@/shell/ShellLayout.vue'
+import { useArchive } from '@/stores/archive'
 import { useDrives } from '@/stores/drives'
 import { useEditor } from '@/stores/editor'
 import { usePhotos } from '@/stores/photos'
 import { useSession } from '@/stores/session'
+import { useToasts } from '@/stores/toasts'
 
 const session = useSession()
 const drives = useDrives()
 const photos = usePhotos()
 const editor = useEditor()
+const archive = useArchive()
+const toasts = useToasts()
 const config = ref<AppConfig>(defaultConfig)
 
 onAuthLost(() => {
   session.markSignedOut()
   drives.clear()
   photos.clear()
+  archive.clear()
 })
+// signing out on this page ends what was loaded for it, too
+watch(
+  () => session.authenticated,
+  (yes) => !yes && archive.clear(),
+)
+
+/** What a signed-in page needs; then the storage remembered on this browser is connected again. */
+async function loadSignedIn() {
+  await Promise.all([drives.refresh(), photos.refresh(), editor.refresh()])
+  if (!drives.canWrite) return
+  const own = drives.drives.filter((d) => d.kind === 'personal' && !d.readOnly).map((d) => ({ acct: d.acct, drive: d.id }))
+  archive.autoConnect(own).catch((e: Error) => toasts.show(`Your saved storage could not be connected: ${e.message}`, true))
+}
 
 onMounted(async () => {
   config.value = await loadConfig()
   applyConfig(config.value)
   try {
     await session.refresh()
-    if (session.authenticated) await Promise.all([drives.refresh(), photos.refresh(), editor.refresh()])
+    if (session.authenticated) await loadSignedIn()
   } catch {
     session.loaded = true // the gateway is unreachable: show the sign-in, whose calls will say so
   }
@@ -36,7 +54,7 @@ onMounted(async () => {
 watch(
   () => session.connected.length,
   async (n) => {
-    if (n > 0) await Promise.all([drives.refresh(), photos.refresh(), editor.refresh()]).catch(() => {})
+    if (n > 0) await loadSignedIn().catch(() => {})
   },
 )
 </script>
