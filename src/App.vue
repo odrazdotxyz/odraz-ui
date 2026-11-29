@@ -6,6 +6,7 @@ import LoginView from '@/shell/LoginView.vue'
 import Toasts from '@/shell/Toasts.vue'
 import ShellLayout from '@/shell/ShellLayout.vue'
 import { useArchive } from '@/stores/archive'
+import { useArchiveQueue } from '@/stores/archiveQueue'
 import { useDrives } from '@/stores/drives'
 import { useEditor } from '@/stores/editor'
 import { usePhotos } from '@/stores/photos'
@@ -17,6 +18,7 @@ const drives = useDrives()
 const photos = usePhotos()
 const editor = useEditor()
 const archive = useArchive()
+const queue = useArchiveQueue()
 const toasts = useToasts()
 const config = ref<AppConfig>(defaultConfig)
 
@@ -25,17 +27,29 @@ onAuthLost(() => {
   drives.clear()
   photos.clear()
   archive.clear()
+  queue.clear()
 })
 // signing out on this page ends what was loaded for it, too
 watch(
   () => session.authenticated,
-  (yes) => !yes && archive.clear(),
+  (yes) => {
+    if (yes) return
+    archive.clear()
+    queue.clear()
+  },
 )
+// closing or reloading the page loses what has not been sent to the gateway yet
+window.addEventListener('beforeunload', (ev) => {
+  if (!queue.unsent) return
+  ev.preventDefault()
+  ev.returnValue = ''
+})
 
 /** What a signed-in page needs; then the storage remembered on this browser is connected again. */
 async function loadSignedIn() {
   await Promise.all([drives.refresh(), photos.refresh(), editor.refresh()])
   if (!drives.canWrite) return
+  queue.adopt().catch(() => {}) // jobs that are still running at the gateway
   const own = drives.drives.filter((d) => d.kind === 'personal' && !d.readOnly).map((d) => ({ acct: d.acct, drive: d.id }))
   archive.autoConnect(own).catch((e: Error) => toasts.show(`Your saved storage could not be connected: ${e.message}`, true))
 }
