@@ -120,6 +120,30 @@ describe('remembering a storage', () => {
     expect(puts(sent)).toHaveLength(1)
   })
 
+  it('does not reconnect a storage that is removed while it is looking', async () => {
+    saveTarget(drives, form)
+    const sent: string[] = []
+    let release!: () => void
+    let first = true
+    vi.stubGlobal('fetch', async (req: Request) => {
+      sent.push(req.method)
+      if (new URL(req.url).pathname === '/api/v1/archive/items') return json(list)
+      if (req.method === 'GET' && first) {
+        first = false
+        await new Promise<void>((r) => (release = r))
+      }
+      return json(none)
+    })
+    const a = useArchive()
+    const reconnect = a.autoConnect(drives)
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    await a.remove(drives)
+    release()
+    await reconnect
+    expect(sent).not.toContain('PUT')
+    expect(localStorage.length).toBe(0)
+  })
+
   it('forgets the saved target on remove', async () => {
     saveTarget(drives, form)
     gateway({ target: on })

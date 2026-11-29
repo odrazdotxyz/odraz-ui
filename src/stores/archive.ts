@@ -77,10 +77,12 @@ export const useArchive = defineStore('archive', {
       this.target = await unwrap(api.POST('/api/v1/archive/target/check'))
     },
     async remove(drives: DriveRef[]) {
+      // forgotten first, so that nothing sends it again while the gateway is asked
+      changes++
+      forgetTargets(drives)
       const t = await unwrap(api.DELETE('/api/v1/archive/target'))
       changes++
       this.target = t
-      forgetTargets(drives)
       await this.refreshItems().catch(() => {})
     },
     /** After sign-in: sends the remembered connection if the gateway has none. */
@@ -88,10 +90,12 @@ export const useArchive = defineStore('archive', {
       // a second caller waits for the same attempt; its failure is the first caller's to report
       if (reconnecting) return reconnecting.catch(() => {})
       reconnecting = (async () => {
-        const saved = savedTarget(drives)
-        if (!saved || saved === 'differ') return
+        if (!savedTarget(drives)) return
+        const before = changes
         await this.refreshTarget()
-        if (!this.target?.configured) await this.connect(saved, true, drives)
+        // connected or removed meanwhile: what the person did stands
+        const saved = savedTarget(drives)
+        if (before === changes && !this.target?.configured && saved && saved !== 'differ') await this.connect(saved, true, drives)
       })().finally(() => (reconnecting = null))
       return reconnecting
     },

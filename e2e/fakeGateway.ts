@@ -34,6 +34,8 @@ export interface FakeOptions {
   jobHold?: boolean
   /** Job items that fail, by path (archive) or id, with their error code. */
   failPaths?: Record<string, string>
+  /** The drive listing is not answered until release(). */
+  slowDrives?: boolean
   /** The secret key the storage accepts. */
   targetSecret?: string
 }
@@ -117,7 +119,9 @@ export class FakeGateway {
   }
   release() {
     this.held = false
+    this.drivesGate?.()
   }
+  private drivesGate: (() => void) | null = null
   private isThere(i: FakeItem) {
     return i.onServer && this.tree.get(`${i.acct}|${i.serverPath}`)?.body === i.body
   }
@@ -231,6 +235,7 @@ export class FakeGateway {
     if (this.connected.size === 0) return err(route, 401, 'auth', 'not signed in')
 
     if (path.startsWith('/api/v1/archive/')) return this.archiveRoute(route, path, q)
+    if (path === '/api/v1/drives' && this.opts.slowDrives) await new Promise<void>((r) => { const prev = this.drivesGate; this.drivesGate = () => { this.opts.slowDrives = false; prev?.(); r() } })
     if (path === '/api/v1/drives') return json(route, { drives: [...this.connected].map((a) => this.drive(a)), errors: {} })
     if (path === '/api/v1/editor') return json(route, { configured: !!this.opts.editor, locked: true, url: 'http://office.test', secretSet: true, provider: 'onlyoffice', persistent: false })
     if (path === '/api/v1/photos/config') return json(route, { mappings: this.photos, problems: [], errors: {} })

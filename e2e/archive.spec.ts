@@ -438,6 +438,27 @@ test.describe('settings and the session', () => {
     expect(await page.evaluate(() => localStorage.getItem('odraz.archive.target:nextcloud|personal'))).toContain('stale-secret')
   })
 
+  test('nothing can be removed or connected before the drives are known, so no saved key is left behind', async ({ page }) => {
+    const key = 'odraz.archive.target:nextcloud|personal'
+    await page.addInitScript(
+      (k) => {
+        if (!sessionStorage.getItem('seeded')) localStorage.setItem(k, JSON.stringify({ endpoint: 's3.test', region: '', bucket: 'my-photos', prefix: '', pathStyle: false, accessKeyId: 'keyid-1', secretAccessKey: 's3cret' }))
+        sessionStorage.setItem('seeded', '1')
+      },
+      key,
+    )
+    const gw = await start(page, { slowDrives: true }, connected, '/#/settings')
+    await expect(card(page)).toContainText('Loading…')
+    await expect(card(page).getByRole('button')).toHaveCount(0)
+    gw.release()
+    await card(page).getByRole('button', { name: 'Remove' }).click()
+    await confirm(page, 'Remove')
+    await expect(card(page).getByLabel('Secret access key')).toBeVisible()
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
+    await page.waitForTimeout(500)
+    expect(gw.target).toBeNull()
+  })
+
   test('rebuild shows what it did', async ({ page }) => {
     const gw = await start(page, {}, connected, '/#/settings')
     await card(page).getByRole('button', { name: 'Rebuild archive list from storage' }).click()

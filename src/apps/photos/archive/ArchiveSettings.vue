@@ -68,7 +68,9 @@ const rebuild = () =>
     <ConnectDialog />
     <h2 id="archive-h" class="m-0 mb-1 text-base font-semibold">Archive storage</h2>
     <p class="m-0 mb-3 text-muted">Archived pictures and videos are kept in your own S3 storage. Your keys last as long as you stay signed in.</p>
-    <p v-if="drives.loaded && !drives.canWrite" class="m-0 text-muted">This gateway is read-only: the archive can be looked at, not changed.</p>
+    <!-- the drives name what is remembered and forgotten: nothing is offered before they are known -->
+    <p v-if="!drives.loaded" class="m-0 text-muted">Loading…</p>
+    <p v-else-if="!drives.canWrite" class="m-0 text-muted">This gateway is read-only: the archive can be looked at, not changed.</p>
     <template v-else-if="storage">
       <dl class="m-0 mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt class="text-muted">Endpoint</dt>

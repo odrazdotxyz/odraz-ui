@@ -20,7 +20,7 @@ const error = ref('')
 const blocked = computed(() => queue.busy && !!archive.target?.configured)
 
 async function submit() {
-  if (busy.value || blocked.value) return
+  if (busy.value || blocked.value || !drives.loaded) return
   busy.value = true
   error.value = ''
   try {
@@ -52,7 +52,7 @@ async function submit() {
     <p v-if="blocked" class="m-0 text-[13px] text-muted">Wait for the current work to finish, or cancel it.</p>
     <div class="flex justify-end gap-2">
       <button v-if="cancellable" type="button" class="btn" @click="emit('cancel')">Cancel</button>
-      <button class="btn btn-primary" :disabled="busy || blocked">{{ busy ? 'Connecting…' : submitLabel }}</button>
+      <button class="btn btn-primary" :disabled="busy || blocked || !drives.loaded">{{ busy ? 'Connecting…' : submitLabel }}</button>
     </div>
   </form>
 </template>

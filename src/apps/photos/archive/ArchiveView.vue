@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
   <section class="relative min-h-[60vh]">
     <ConnectDialog />
     <h1 class="m-0 mb-1 text-center text-lg font-semibold">Archive</h1>
-    <p class="mt-0 text-center text-[13px] text-muted">Pictures and videos kept in your storage.</p>
+    <p class="mb-3 mt-0 text-center text-[13px] text-muted">Pictures and videos kept in your storage.</p>
     <ProgressStrip />
     <nav v-if="loc" aria-label="Location" class="mb-3 flex flex-wrap items-center gap-1.5">
       <RouterLink to="/photos/archive">Archive</RouterLink>
