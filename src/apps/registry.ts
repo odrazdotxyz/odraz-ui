@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 export type NavEntry =
-  | { kind: 'item'; id: string; label: string; icon: IconName; to: string; match?: NavItem['match'] }
+  | { kind: 'item'; id: string; label: string; icon: IconName; to: string; match?: NavItem['match']; indent?: boolean }
   | { kind: 'group'; id: string; label: string; icon: IconName; items: NavItem[] }
 
 /** A card on the Settings page, contributed by an app. */

@@ -31,6 +31,7 @@ export const useUi = defineStore('ui', {
     systemDark: typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches,
     drawer: false, // the side panel as a drawer on narrow screens
     photoView: read<'gallery' | 'folders'>('photoView', 'gallery'),
+    archiveView: read<'gallery' | 'folders'>('archiveView', 'gallery'),
   }),
   getters: {
     /** Whether the page is dark now: forced by the theme choice, or following the system. */
@@ -45,6 +46,10 @@ export const useUi = defineStore('ui', {
     setPhotoView(v: 'gallery' | 'folders') {
       this.photoView = v
       write('photoView', v)
+    },
+    setArchiveView(v: 'gallery' | 'folders') {
+      this.archiveView = v
+      write('archiveView', v)
     },
     setDrawer(open: boolean) {
       this.drawer = open

@@ -47,7 +47,7 @@ test.describe('browsing', () => {
     await start(page)
     const nav = page.getByRole('navigation', { name: 'Library' })
     await expect(nav.getByRole('link', { name: /Personal/ })).toHaveAttribute('aria-current', 'page')
-    await expect(nav.getByRole('link', { name: 'Photos' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Photos', exact: true })).toBeVisible()
     await expect(page.getByRole('progressbar', { name: 'Nextcloud storage used' })).toBeVisible()
   })
 
@@ -158,7 +158,7 @@ test.describe('document editor', () => {
 test.describe('photos', () => {
   test('with no folder chosen it asks for one', async ({ page }) => {
     await start(page)
-    await page.getByRole('link', { name: 'Photos' }).click()
+    await page.getByRole('link', { name: 'Photos', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Choose your photos folder' })).toBeVisible()
   })
 })
@@ -196,7 +196,7 @@ test.describe('accessibility (axe-core)', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
       await noAxeViolations(page)
       await page.keyboard.press('Escape')
-      await page.getByRole('link', { name: 'Photos' }).click()
+      await page.getByRole('link', { name: 'Photos', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Choose your photos folder' })).toBeVisible()
       await noAxeViolations(page)
       await page.getByRole('link', { name: 'Settings' }).click()

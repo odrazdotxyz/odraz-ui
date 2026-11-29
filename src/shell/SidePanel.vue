@@ -32,7 +32,7 @@ const current = (it: Pick<NavItem, 'to' | 'match'>): boolean => (it.match ? it.m
             </RouterLink>
           </div>
         </div>
-        <RouterLink v-else :to="e.to" class="flex items-center gap-2.5 rounded-md px-2.5 py-2 font-semibold text-ink no-underline hover:bg-hover" :class="{ 'bg-selected': current(e) }" :aria-current="current(e) ? 'page' : undefined">
+        <RouterLink v-else :to="e.to" class="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink no-underline hover:bg-hover" :class="[e.indent ? 'ml-6' : 'font-semibold', { 'bg-selected': current(e) }]" :aria-current="current(e) ? 'page' : undefined">
           <Icon :name="e.icon" :size="18" /> {{ e.label }}
         </RouterLink>
       </template>

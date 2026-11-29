@@ -8,7 +8,12 @@ export const photosApp: OdrazApp = {
   routes: [
     { path: '/photos', name: 'photos-home', component: () => import('./PhotosView.vue') },
     { path: '/photos/f', name: 'photos-folder', component: () => import('./PhotosView.vue') },
+    { path: '/photos/archive', name: 'archive-home', component: () => import('./archive/ArchiveView.vue') },
+    { path: '/photos/archive/f', name: 'archive-folder', component: () => import('./archive/ArchiveView.vue') },
   ],
-  nav: [{ kind: 'item', id: 'photos', label: 'Photos', icon: 'image', to: '/photos', match: (path) => path.startsWith('/photos') }],
+  nav: [
+    { kind: 'item', id: 'photos', label: 'Photos', icon: 'image', to: '/photos', match: (path) => path.startsWith('/photos') && !path.startsWith('/photos/archive') },
+    { kind: 'item', id: 'archive', label: 'Archive', icon: 'archive', to: '/photos/archive', indent: true, match: (path) => path.startsWith('/photos/archive') },
+  ],
   settings: [{ id: 'photos', component: () => import('./PhotosSettings.vue') }],
 }
