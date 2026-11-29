@@ -18,6 +18,15 @@ let answer: ((ok: boolean) => void) | null = null
 let changes = 0 // of the connected storage: an older question's answer does not undo a newer one
 let reconnecting: Promise<void> | null = null
 
+/**
+ * Changing or removing the storage ends its jobs. Another tab of this session may have started some, so the gateway is
+ * asked, not only this page's queue.
+ */
+async function nothingUnfinished(): Promise<void> {
+  const { jobs } = await unwrap(api.GET('/api/v1/archive/jobs'))
+  if (jobs?.some((j) => j.state === 'queued' || j.state === 'running')) throw new Error('Wait for the current work to finish, or cancel it.')
+}
+
 /** What is archived, and the storage connected to this session. */
 export const useArchive = defineStore('archive', {
   state: () => ({
@@ -56,6 +65,8 @@ export const useArchive = defineStore('archive', {
       const mine = generation
       const { pathStyle, ...rest } = form
       const body = { ...rest, endpoint: rest.endpoint.trim(), bucket: rest.bucket.trim(), ...(pathStyle ? { pathStyle } : {}) }
+      await nothingUnfinished()
+      const previous = this.target?.configured ? [storageOf(this.target)] : []
       let t: Target
       try {
         t = await unwrap(api.PUT('/api/v1/archive/target', { body }))
@@ -70,7 +81,7 @@ export const useArchive = defineStore('archive', {
       changes++
       this.target = t
       if (remember) saveTarget(drives, form)
-      else forgetTargets(drives) // an older one must not come back by itself
+      else forgetTargets(drives, [...previous, storageOf(t)]) // an older one must not come back by itself
       await this.refreshItems().catch(() => {}) // which items are in the connected storage
     },
     async check() {
@@ -79,7 +90,8 @@ export const useArchive = defineStore('archive', {
     async remove(drives: DriveRef[]) {
       // forgotten first, so that nothing sends it again while the gateway is asked
       changes++
-      forgetTargets(drives)
+      await nothingUnfinished()
+      forgetTargets(drives, this.target?.configured ? [storageOf(this.target)] : [])
       const t = await unwrap(api.DELETE('/api/v1/archive/target'))
       changes++
       this.target = t

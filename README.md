@@ -13,7 +13,8 @@ generated from the gateway's `openapi.yaml`, never written by hand.
   them. Restoring brings a picture back and **keeps the stored copy** as a backup; only deleting from the archive
   removes it, and the page says when it is the only copy. Space on the server is freed once its trash is emptied. Your
   storage keys last as long as you stay signed in; ticking **Remember on this browser** keeps them in browser storage
-  (readable by anyone who can use that browser profile) so that you are reconnected after signing in. Use a key limited
+  (readable by anyone who can use that browser profile), saved for your user on that server, so that you are
+  reconnected after signing in. Use a key limited
   to the one bucket.
 * **Documents:** open and edit Word, Excel, PowerPoint and text files from any server in one editor, saved back to the
   server they came from.

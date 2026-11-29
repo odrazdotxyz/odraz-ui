@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { onAuthLost } from '@/api/client'
 import { applyConfig, defaultConfig, loadConfig, type AppConfig } from '@/lib/config'
+import { refsFor } from '@/lib/remember'
 import LoginView from '@/shell/LoginView.vue'
 import Toasts from '@/shell/Toasts.vue'
 import ShellLayout from '@/shell/ShellLayout.vue'
@@ -50,8 +51,9 @@ async function loadSignedIn() {
   await Promise.all([drives.refresh(), photos.refresh(), editor.refresh()])
   if (!drives.canWrite) return
   queue.adopt().catch(() => {}) // jobs that are still running at the gateway
-  const own = drives.drives.filter((d) => d.kind === 'personal' && !d.readOnly).map((d) => ({ acct: d.acct, drive: d.id }))
-  archive.autoConnect(own).catch((e: Error) => toasts.show(`Your saved storage could not be connected: ${e.message}`, true))
+  archive
+    .autoConnect(refsFor(drives.drives, session.backends))
+    .catch((e: Error) => toasts.show(`Your saved storage could not be connected: ${e.message}. It can be forgotten in Settings.`, true))
 }
 
 onMounted(async () => {

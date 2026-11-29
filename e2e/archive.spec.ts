@@ -430,16 +430,16 @@ test.describe('settings and the session', () => {
 
   test('a remembered storage that fails says so and the page keeps working', async ({ page }) => {
     await page.addInitScript(() =>
-      localStorage.setItem('odraz.archive.target:nextcloud|personal', JSON.stringify({ endpoint: 's3.test', region: '', bucket: 'b', prefix: '', pathStyle: false, accessKeyId: 'keyid-1', secretAccessKey: 'stale-secret' })),
+      localStorage.setItem('odraz.archive.target:nextcloud|personal|alice', JSON.stringify({ endpoint: 's3.test', region: '', bucket: 'b', prefix: '', pathStyle: false, accessKeyId: 'keyid-1', secretAccessKey: 'stale-secret' })),
     )
     await start(page)
     await expect(page.getByText('Your saved storage could not be connected: the target refused the keys')).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Location' })).toContainText('Personal')
-    expect(await page.evaluate(() => localStorage.getItem('odraz.archive.target:nextcloud|personal'))).toContain('stale-secret')
+    expect(await page.evaluate(() => localStorage.getItem('odraz.archive.target:nextcloud|personal|alice'))).toContain('stale-secret')
   })
 
   test('nothing can be removed or connected before the drives are known, so no saved key is left behind', async ({ page }) => {
-    const key = 'odraz.archive.target:nextcloud|personal'
+    const key = 'odraz.archive.target:nextcloud|personal|alice'
     await page.addInitScript(
       (k) => {
         if (!sessionStorage.getItem('seeded')) localStorage.setItem(k, JSON.stringify({ endpoint: 's3.test', region: '', bucket: 'my-photos', prefix: '', pathStyle: false, accessKeyId: 'keyid-1', secretAccessKey: 's3cret' }))
@@ -457,6 +457,21 @@ test.describe('settings and the session', () => {
     expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
     await page.waitForTimeout(500)
     expect(gw.target).toBeNull()
+  })
+
+  test('a saved storage that does not connect can be forgotten', async ({ page }) => {
+    const key = 'odraz.archive.target:nextcloud|personal|alice'
+    await page.addInitScript(
+      (k) => localStorage.setItem(k, JSON.stringify({ endpoint: 's3.test', region: '', bucket: 'b', prefix: '', pathStyle: false, accessKeyId: 'keyid-1', secretAccessKey: 'stale-secret' })),
+      key,
+    )
+    await start(page, {}, undefined, '/#/settings')
+    await expect(page.getByText(/Your saved storage could not be connected.*Settings/)).toBeVisible()
+    await expect(card(page)).toContainText('A storage is saved on this browser.')
+    await card(page).getByRole('button', { name: 'Forget the saved storage' }).click()
+    await expect(card(page).getByRole('button', { name: 'Forget the saved storage' })).toHaveCount(0)
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
+    await noAxeViolations(page)
   })
 
   test('rebuild shows what it did', async ({ page }) => {

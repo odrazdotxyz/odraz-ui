@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { forgetTargets, saveTarget, savedTarget, type TargetForm } from '@/lib/remember'
+import { forgetTargets, refsFor, saveTarget, savedTarget, type TargetForm } from '@/lib/remember'
 import { useArchive } from '@/stores/archive'
 import { useToasts } from '@/stores/toasts'
 
 const form: TargetForm = { endpoint: 'https://s3.test', region: '', bucket: 'b', prefix: '', pathStyle: false, accessKeyId: 'KEYID', secretAccessKey: 'SECRET' }
-const drives = [{ acct: 'oc', drive: 'p' }, { acct: 'nc', drive: 'personal' }]
-const key = 'odraz.archive.target:oc|p'
+const drives = [{ acct: 'oc', drive: 'p', user: 'alice' }, { acct: 'nc', drive: 'personal', user: 'alice' }]
+const key = 'odraz.archive.target:oc|p|alice'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const none = { configured: false, persistent: false }
@@ -158,6 +158,7 @@ describe('answers that cross', () => {
     let release!: () => void
     vi.stubGlobal('fetch', async (req: Request) => {
       if (new URL(req.url).pathname === '/api/v1/archive/items') return json(list)
+      if (new URL(req.url).pathname === '/api/v1/archive/jobs') return json({ jobs: [] })
       if (req.method === 'PUT') return json(on)
       await new Promise<void>((r) => (release = r))
       return json(none)
@@ -211,5 +212,82 @@ describe('connecting when needed', () => {
     a.answerPrompt(true)
     await expect(asked).resolves.toBe(false)
     expect(useToasts().items[0]?.message).toContain('ob/pre')
+  })
+})
+
+describe('whose keys they are', () => {
+  const nc = (user?: string) => refsFor([{ acct: 'nc', id: 'personal', kind: 'personal', readOnly: false }], [{ id: 'nc', vendor: 'nextcloud', user }])
+
+  it('never sends one Nextcloud user the keys another one saved', async () => {
+    saveTarget(nc('alice'), form)
+    const sent = gateway()
+    await useArchive().autoConnect(nc('bob'))
+    expect(puts(sent)).toHaveLength(0)
+    await useArchive().autoConnect(nc('alice'))
+    expect(puts(sent)).toHaveLength(1)
+  })
+
+  it('cannot remember where it cannot tell users apart', () => {
+    expect(nc(undefined)).toEqual([])
+    const drive = (o: object) => ({ acct: 'oc', id: 'u-1', kind: 'personal', readOnly: false, ...o })
+    const backends = [{ id: 'oc', vendor: 'opencloud' }]
+    // OpenCloud gives every user's drive its own id
+    expect(refsFor([drive({}), drive({ id: 't', kind: 'project' }), drive({ id: 'r', readOnly: true })], backends)).toEqual([{ acct: 'oc', drive: 'u-1', user: undefined }])
+  })
+
+  const bobs = [{ acct: 'nc', drive: 'personal', user: 'bob' }]
+  const unrelated: TargetForm = { ...form, endpoint: 'https://bob.test', bucket: 'bobs', secretAccessKey: 'BOBSECRET' }
+
+  it('forgets on remove every saved copy of that storage, also for servers not connected now', async () => {
+    saveTarget(drives, { ...form, endpoint: 's3.test/' })
+    saveTarget(bobs, unrelated)
+    gateway({ target: on })
+    const a = useArchive()
+    await a.refreshTarget()
+    await a.remove([drives[0]!])
+    expect(savedTarget([drives[1]!])).toBeNull()
+    expect(savedTarget(bobs)).toEqual(unrelated)
+  })
+
+  it('forgets copies saved elsewhere when connecting without remembering', async () => {
+    saveTarget(drives, form)
+    saveTarget(bobs, unrelated)
+    gateway()
+    await useArchive().connect({ ...form, bucket: 'another' }, false, [drives[0]!])
+    expect(savedTarget(drives)).toBeNull()
+    expect(savedTarget(bobs)).toEqual(unrelated)
+  })
+
+  it('finds a copy by the storage even where this server saved none', () => {
+    saveTarget([drives[1]!], form)
+    forgetTargets([drives[0]!], [{ endpoint: 'https://s3.test', bucket: 'b', prefix: '' }])
+    expect(localStorage.length).toBe(0)
+  })
+})
+
+describe('work started elsewhere', () => {
+  const busy = (state: string) => {
+    const sent: string[] = []
+    vi.stubGlobal('fetch', async (req: Request) => {
+      const path = new URL(req.url).pathname
+      sent.push(`${req.method} ${path}`)
+      if (path === '/api/v1/archive/jobs') return json({ jobs: [{ id: 'j', kind: 'archive', state, created: '', items: [] }] })
+      return json(path === '/api/v1/archive/items' ? list : on)
+    })
+    return sent
+  }
+
+  it('refuses to change or remove the storage while the gateway has unfinished jobs', async () => {
+    saveTarget(drives, form)
+    for (const state of ['queued', 'running']) {
+      const sent = busy(state)
+      await expect(useArchive().remove(drives)).rejects.toThrow('Wait for the current work to finish, or cancel it.')
+      await expect(useArchive().connect({ ...form, bucket: 'x' }, false, drives)).rejects.toThrow('Wait for the current work')
+      expect(sent.filter((r) => !r.startsWith('GET'))).toEqual([])
+      expect(savedTarget(drives)).toEqual(form)
+    }
+    const sent = busy('done')
+    await useArchive().remove(drives)
+    expect(sent).toContain('DELETE /api/v1/archive/target')
   })
 })

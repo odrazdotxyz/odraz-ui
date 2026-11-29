@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storageName } from '@/lib/archive'
 import { vendorName } from '@/lib/groups'
+import { forgetTargets, refsFor, savedTarget } from '@/lib/remember'
 import { storageOf, useArchive } from '@/stores/archive'
 import { useArchiveQueue } from '@/stores/archiveQueue'
 import { confirmBox } from '@/stores/dialogs'
 import { useDrives } from '@/stores/drives'
+import { useSession } from '@/stores/session'
 import { useToasts } from '@/stores/toasts'
 import ConnectDialog from './ConnectDialog.vue'
 import ConnectForm from './ConnectForm.vue'
@@ -16,6 +18,16 @@ const archive = useArchive()
 const queue = useArchiveQueue()
 const drives = useDrives()
 const toasts = useToasts()
+const session = useSession()
+const refs = computed(() => refsFor(drives.drives, session.backends))
+// browser storage tells nobody when it changes: looked at again when the drives or the connection do
+const saved = ref(false)
+const look = () => (saved.value = savedTarget(refs.value) !== null)
+watch(() => [refs.value, archive.target], look, { immediate: true })
+function forget() {
+  forgetTargets(refs.value)
+  look()
+}
 const status = ref('')
 const left = ref<string[]>([])
 const own = computed(() => drives.drives.filter((d) => d.kind === 'personal' && !d.readOnly))
@@ -40,7 +52,7 @@ const check = () =>
 const remove = () =>
   guard(async () => {
     const ok = await confirmBox({ title: 'Remove the storage?', message: 'Your keys are forgotten, here and in this browser. Nothing in the storage is deleted.', ok: 'Remove', danger: true })
-    if (ok) await archive.remove(own.value.map((d) => ({ acct: d.acct, drive: d.id })))
+    if (ok) await archive.remove(refs.value)
   })
 const rebuild = () =>
   guard(async () => {
@@ -86,8 +98,14 @@ const rebuild = () =>
       </div>
       <p v-if="queue.busy" class="mb-0 mt-2 text-[13px] text-muted">Wait for the current work to finish, or cancel it.</p>
     </template>
-    <ConnectForm v-else-if="archive.loaded && !archive.prompt" :prefill="archive.prefill()" submit-label="Connect" :cancellable="false" />
-    <p v-else-if="!archive.loaded" class="m-0 text-muted">Loading…</p>
+    <template v-else-if="archive.loaded">
+      <div v-if="saved" class="mb-3 flex flex-wrap items-center gap-3">
+        <span class="text-muted">A storage is saved on this browser.</span>
+        <button type="button" class="btn btn-small" @click="forget">Forget the saved storage</button>
+      </div>
+      <ConnectForm v-if="!archive.prompt" :prefill="archive.prefill()" submit-label="Connect" :cancellable="false" />
+    </template>
+    <p v-else class="m-0 text-muted">Loading…</p>
     <p v-if="status" role="status" class="mb-0 mt-3">{{ status }}</p>
     <ul v-if="left.length" class="mb-0 mt-1 max-h-48 overflow-auto pl-5 text-[13px] text-muted">
       <li v-for="(l, i) in left" :key="i" class="break-all">{{ l }}</li>
