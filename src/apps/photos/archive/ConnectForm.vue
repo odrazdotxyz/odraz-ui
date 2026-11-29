@@ -6,7 +6,7 @@ import { useArchiveQueue } from '@/stores/archiveQueue'
 import { useDrives } from '@/stores/drives'
 
 // The storage connection. A real form with the standard field names, so a password manager can fill it.
-const props = defineProps<{ prefill: Partial<TargetForm>; submitLabel: string }>()
+const props = withDefaults(defineProps<{ prefill: Partial<TargetForm>; submitLabel: string; cancellable?: boolean }>(), { cancellable: true })
 const emit = defineEmits<{ done: []; cancel: [] }>()
 const archive = useArchive()
 const queue = useArchiveQueue()
@@ -51,7 +51,7 @@ async function submit() {
     <p v-if="error" role="alert" class="m-0 rounded-md border border-danger px-3 py-2 text-danger">{{ error }}</p>
     <p v-if="blocked" class="m-0 text-[13px] text-muted">Wait for the current work to finish, or cancel it.</p>
     <div class="flex justify-end gap-2">
-      <button type="button" class="btn" @click="emit('cancel')">Cancel</button>
+      <button v-if="cancellable" type="button" class="btn" @click="emit('cancel')">Cancel</button>
       <button class="btn btn-primary" :disabled="busy || blocked">{{ busy ? 'Connecting…' : submitLabel }}</button>
     </div>
   </form>

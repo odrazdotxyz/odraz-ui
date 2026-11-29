@@ -112,12 +112,38 @@ describe('remembering a storage', () => {
     expect(savedTarget(drives)).toEqual(form)
   })
 
+  it('reports a failed reconnection once, however often it is asked for', async () => {
+    saveTarget(drives, form)
+    const sent = gateway({ put: json({ error: 'refused', code: 'target_auth' }, 422) })
+    const got = await Promise.allSettled([useArchive().autoConnect(drives), useArchive().autoConnect(drives)])
+    expect(got.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
+    expect(puts(sent)).toHaveLength(1)
+  })
+
   it('forgets the saved target on remove', async () => {
     saveTarget(drives, form)
     gateway({ target: on })
     await useArchive().remove(drives)
     expect(localStorage.length).toBe(0)
     expect(useArchive().target?.configured).toBe(false)
+  })
+})
+
+describe('answers that cross', () => {
+  it('does not let an older look at the storage undo a newer connection', async () => {
+    let release!: () => void
+    vi.stubGlobal('fetch', async (req: Request) => {
+      if (new URL(req.url).pathname === '/api/v1/archive/items') return json(list)
+      if (req.method === 'PUT') return json(on)
+      await new Promise<void>((r) => (release = r))
+      return json(none)
+    })
+    const a = useArchive()
+    const look = a.refreshTarget()
+    await a.connect(form, false, drives)
+    release()
+    await look
+    expect(a.target?.configured).toBe(true)
   })
 })
 

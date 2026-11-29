@@ -361,3 +361,114 @@ test.describe('the Archive', () => {
     await expect(panel(page, 'a.png')).toHaveCount(0)
   })
 })
+
+const card = (page: Page) => page.getByRole('region', { name: 'Archive storage' })
+async function fillStorage(page: Page, secret = 's3cret') {
+  await card(page).getByLabel('Endpoint').fill('s3.test')
+  await card(page).getByLabel('Bucket', { exact: true }).fill('my-photos')
+  await card(page).getByLabel('Access key ID').fill('keyid-1')
+  await card(page).getByLabel('Secret access key').fill(secret)
+}
+const account = (page: Page) => page.getByRole('button', { name: /Nextcloud, signed in as alice/ })
+async function disconnect(page: Page) {
+  await account(page).click()
+  await page.getByRole('menuitem', { name: 'Disconnect and sign out' }).click()
+}
+async function signIn(page: Page) {
+  await page.getByLabel('User name').fill('alice')
+  await page.getByLabel('App password').fill('right')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(account(page)).toBeVisible()
+}
+
+test.describe('settings and the session', () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`connect, check, remove; the secret is never shown, ${scheme}`, async ({ page }) => {
+      await page.addInitScript((s) => localStorage.setItem('theme', JSON.stringify(s)), scheme)
+      const gw = await start(page, {}, undefined, '/#/settings')
+      await noAxeViolations(page)
+      await fillStorage(page)
+      await card(page).getByLabel('Remember on this browser').check()
+      await card(page).getByRole('button', { name: 'Connect', exact: true }).click()
+      await expect(card(page)).toContainText('https://s3.test')
+      await expect(card(page)).toContainText('my-photos')
+      await expect(card(page).getByLabel('Secret access key')).toHaveCount(0)
+      expect(await page.content()).not.toContain('s3cret')
+      expect(await card(page).innerText()).not.toContain('keyid-1')
+      await card(page).getByRole('button', { name: 'Check' }).click()
+      await expect(card(page).getByRole('status')).toContainText('It works.')
+      await noAxeViolations(page)
+      await card(page).getByRole('button', { name: 'Remove' }).click()
+      await expect(page.getByRole('dialog')).toContainText('Nothing in the storage is deleted.')
+      await confirm(page, 'Remove')
+      await expect(card(page).getByLabel('Secret access key')).toHaveValue('')
+      expect(gw.target).toBeNull()
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('s3cret')
+    })
+  }
+
+  for (const remember of [true, false]) {
+    test(`after signing out and in, a ${remember ? 'remembered storage reconnects by itself' : 'storage not remembered stays unconnected'}`, async ({ page }) => {
+      const gw = await start(page, {}, undefined, '/#/settings')
+      await fillStorage(page)
+      if (remember) await card(page).getByLabel('Remember on this browser').check()
+      await card(page).getByRole('button', { name: 'Connect', exact: true }).click()
+      await expect(card(page)).toContainText('https://s3.test')
+      await disconnect(page)
+      gw.target = null // the gateway forgets it with the session
+      await signIn(page)
+      await page.getByRole('link', { name: 'Settings' }).click()
+      if (remember) {
+        await expect(card(page)).toContainText('https://s3.test')
+        expect(gw.puts).toHaveLength(2)
+      } else {
+        await expect(card(page).getByLabel('Secret access key')).toBeVisible()
+        expect(gw.puts).toHaveLength(1)
+      }
+    })
+  }
+
+  test('a remembered storage that fails says so and the page keeps working', async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem('odraz.archive.target:nextcloud|personal', JSON.stringify({ endpoint: 's3.test', region: '', bucket: 'b', prefix: '', pathStyle: false, accessKeyId: 'keyid-1', secretAccessKey: 'stale-secret' })),
+    )
+    await start(page)
+    await expect(page.getByText('Your saved storage could not be connected: the target refused the keys')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Location' })).toContainText('Personal')
+    expect(await page.evaluate(() => localStorage.getItem('odraz.archive.target:nextcloud|personal'))).toContain('stale-secret')
+  })
+
+  test('rebuild shows what it did', async ({ page }) => {
+    const gw = await start(page, {}, connected, '/#/settings')
+    await card(page).getByRole('button', { name: 'Rebuild archive list from storage' }).click()
+    await expect(card(page).getByRole('status')).toContainText('2 items rebuilt.', { timeout: 10_000 })
+    await expect(card(page)).toContainText('/odraz/k/x/old.jpg: there is no record of it in the target')
+    expect(gw.jobs[0]).toMatchObject({ kind: 'rescan', items: [{ acct: 'nextcloud', drive: 'personal' }] })
+    await noAxeViolations(page)
+  })
+
+  test('disconnecting during work asks first, and the storage cannot be removed', async ({ page }) => {
+    const gw = await start(page, { jobHold: true }, connected, '/#/settings')
+    await card(page).getByRole('button', { name: 'Rebuild archive list from storage' }).click()
+    await expect.poll(() => gw.jobs.length).toBe(1)
+    await expect(card(page).getByRole('button', { name: 'Remove' })).toBeDisabled()
+    await expect(card(page)).toContainText('Wait for the current work to finish, or cancel it.')
+    await disconnect(page)
+    await expect(page.getByRole('dialog', { name: 'Stop the work in progress?' })).toContainText('Disconnecting ends archiving, restoring or deleting that has not finished.')
+    await confirm(page, 'Cancel')
+    await expect(account(page)).toBeVisible()
+    expect(gw.requests.some((r) => r.path === '/auth/disconnect')).toBe(false)
+    await disconnect(page)
+    await confirm(page, 'Disconnect')
+    await expect(page.getByLabel('User name')).toBeVisible()
+    const after = gw.requests.length
+    await page.waitForTimeout(2500)
+    expect(gw.requests.slice(after).filter((r) => r.path.startsWith('/api/v1/archive/'))).toEqual([])
+  })
+
+  test('a read-only gateway says the archive can only be looked at', async ({ page }) => {
+    await start(page, { readOnly: true }, undefined, '/#/settings')
+    await expect(card(page)).toContainText('This gateway is read-only: the archive can be looked at, not changed.')
+    await expect(card(page).getByRole('button')).toHaveCount(0)
+  })
+})

@@ -15,6 +15,7 @@ export const storageOf = (s: { endpoint?: string; bucket?: string; prefix?: stri
 
 let generation = 0 // grows when the session's data is dropped: answers to older requests are ignored
 let answer: ((ok: boolean) => void) | null = null
+let changes = 0 // of the connected storage: an older question's answer does not undo a newer one
 let reconnecting: Promise<void> | null = null
 
 /** What is archived, and the storage connected to this session. */
@@ -43,8 +44,9 @@ export const useArchive = defineStore('archive', {
     },
     async refreshTarget() {
       const mine = generation
+      const before = changes
       const t = await unwrap(api.GET('/api/v1/archive/target'))
-      if (mine === generation) this.target = t
+      if (mine === generation && before === changes) this.target = t
     },
     async refresh() {
       await Promise.all([this.refreshItems(), this.refreshTarget()])
@@ -65,6 +67,7 @@ export const useArchive = defineStore('archive', {
         throw err
       }
       if (mine !== generation) return
+      changes++
       this.target = t
       if (remember) saveTarget(drives, form)
       else forgetTargets(drives) // an older one must not come back by itself
@@ -74,13 +77,17 @@ export const useArchive = defineStore('archive', {
       this.target = await unwrap(api.POST('/api/v1/archive/target/check'))
     },
     async remove(drives: DriveRef[]) {
-      this.target = await unwrap(api.DELETE('/api/v1/archive/target'))
+      const t = await unwrap(api.DELETE('/api/v1/archive/target'))
+      changes++
+      this.target = t
       forgetTargets(drives)
       await this.refreshItems().catch(() => {})
     },
     /** After sign-in: sends the remembered connection if the gateway has none. */
     autoConnect(drives: DriveRef[]): Promise<void> {
-      reconnecting ??= (async () => {
+      // a second caller waits for the same attempt; its failure is the first caller's to report
+      if (reconnecting) return reconnecting.catch(() => {})
+      reconnecting = (async () => {
         const saved = savedTarget(drives)
         if (!saved || saved === 'differ') return
         await this.refreshTarget()

@@ -15,5 +15,8 @@ export const photosApp: OdrazApp = {
     { kind: 'item', id: 'photos', label: 'Photos', icon: 'image', to: '/photos', match: (path) => path.startsWith('/photos') && !path.startsWith('/photos/archive') },
     { kind: 'item', id: 'archive', label: 'Archive', icon: 'archive', to: '/photos/archive', indent: true, match: (path) => path.startsWith('/photos/archive') },
   ],
-  settings: [{ id: 'photos', component: () => import('./PhotosSettings.vue') }],
+  settings: [
+    { id: 'photos', component: () => import('./PhotosSettings.vue') },
+    { id: 'archive', component: () => import('./archive/ArchiveSettings.vue') },
+  ],
 }

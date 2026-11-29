@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { avatarUrl, loginUrl } from '@/api/urls'
 import { vendorName } from '@/lib/groups'
+import { useArchiveQueue } from '@/stores/archiveQueue'
+import { confirmBox } from '@/stores/dialogs'
 import { useDrives } from '@/stores/drives'
 import { useSession, type Backend } from '@/stores/session'
 import Icon from './Icon.vue'
@@ -14,6 +16,7 @@ import VendorBadge from './VendorBadge.vue'
 const props = defineProps<{ backend: Backend }>()
 const session = useSession()
 const drives = useDrives()
+const queue = useArchiveQueue()
 const open = ref(false)
 const connecting = ref(false)
 const noPicture = ref(false)
@@ -31,6 +34,13 @@ onBeforeUnmount(() => document.removeEventListener('click', outside))
 
 async function disconnect() {
   open.value = false
+  if (queue.busy) {
+    const ok = await confirmBox({ title: 'Stop the work in progress?', message: 'Disconnecting ends archiving, restoring or deleting that has not finished.', ok: 'Disconnect', danger: true })
+    if (!ok) return
+  }
+  // nothing more is sent for this server, from before it is let go
+  if (lastOne.value) queue.clear()
+  else queue.disconnected(props.backend.id)
   await session.disconnect(props.backend.id)
   drives.clear()
   if (session.authenticated) await drives.refresh()
