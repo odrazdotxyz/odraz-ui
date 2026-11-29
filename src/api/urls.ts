@@ -16,4 +16,5 @@ export const zipUrl = (items: At[]): string => {
   for (const i of items) p.append('item', `${i.acct}|${i.drive}|${i.path}`)
   return `/api/v1/zip?${p}`
 }
+export const archiveThumbUrl = (i: { acct: string; drive: string; id: string }): string => `/api/v1/archive/thumb?${qs({ acct: i.acct, drive: i.drive, id: i.id })}`
 export const loginUrl = (backend: string): string => `/auth/login?${qs({ backend })}`

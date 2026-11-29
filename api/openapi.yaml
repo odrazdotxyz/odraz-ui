@@ -15,7 +15,10 @@ info:
 
     **Errors.** Every error is JSON `{"error": "message", "code": "..."}` with a fitting HTTP status. `code` is one of
     `auth` 401, `permission` 403, `not_found` 404, `exists` 409, `not_empty` 409, `invalid_path` 400,
-    `unsupported` 501, `blocked_by_proxy` 502, `too_large` 413, `rate_limited` 429, or `error`.
+    `unsupported` 501, `blocked_by_proxy` 502, `too_large` 413, `rate_limited` 429, or `error`. The archive adds
+    `no_target` 409, `target_blocked` 400, `target_auth` 422, `target_error` 502, `not_media` 415, `source_changed` 409, `not_verified`
+    502, `wrong_target` 409, `file_gone` 409, `bad_record` 422, `manifest` 409 and `busy` 429; a job item can be `cancelled` or
+    `timed_out`.
 
     **Versioning.** `/api/v1` changes only in compatible ways (new fields, new routes). `/auth/*` and `/editor/*`
     are not part of the versioned API: the first is browser redirects, the second is called by the editor server.
@@ -26,6 +29,7 @@ tags:
   - {name: files, description: Drives and files}
   - {name: photos, description: The Photos section}
   - {name: editor, description: The document editor}
+  - {name: archive, description: Archiving photos and videos to an S3 bucket}
   - {name: ops, description: Operations}
 security:
   - session: []
@@ -341,6 +345,174 @@ paths:
       parameters: [{$ref: "#/components/parameters/acct"}, {$ref: "#/components/parameters/drive"}]
       responses:
         "200": {description: Done, content: {application/json: {schema: {$ref: "#/components/schemas/Ok"}}}}
+  /api/v1/archive/target:
+    get:
+      tags: [archive]
+      summary: The connected storage target, without its keys
+      responses:
+        "200": {description: The target, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveTarget"}}}}
+    put:
+      tags: [archive]
+      summary: Try a storage target and use it
+      description: >
+        The target is saved only if a file can be written, verified and removed for good; a failure keeps the
+        previous one. The keys last as long as the session. Unless the operator allows private addresses the
+        endpoint must be https and public.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bucket, accessKeyId, secretAccessKey]
+              properties:
+                endpoint: {type: string, description: Empty for AWS, example: "https://s3.eu-central-003.backblazeb2.com"}
+                region: {type: string}
+                bucket: {type: string}
+                prefix: {type: string}
+                pathStyle: {type: boolean}
+                accessKeyId: {type: string, writeOnly: true}
+                secretAccessKey: {type: string, writeOnly: true}
+      responses:
+        "200": {description: Saved, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveTarget"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [archive]
+      summary: Forget the target and its keys
+      description: Nothing in the bucket is touched.
+      responses:
+        "200": {description: Done, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveTarget"}}}}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/v1/archive/target/check:
+    post:
+      tags: [archive]
+      summary: Does the connected target still work?
+      responses:
+        "200": {description: It works, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveTarget"}}}}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+  /api/v1/archive/items:
+    get:
+      tags: [archive]
+      summary: What is archived, from every personal drive, newest first
+      description: >
+        Read from the drives, so no target is needed. At most 5000 items. A drive that cannot be read is under
+        errors and a record or manifest that cannot be used under problems; neither hides the rest.
+      responses:
+        "200":
+          description: The archive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, problems, errors, targets, truncated]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/ArchivedItem"}}
+                  problems:
+                    type: array
+                    items: {type: object, required: [acct, drive, path, error], properties: {acct: {type: string}, drive: {type: string}, path: {type: string}, error: {type: string}}}
+                  errors: {type: object, description: "Per account, naming each drive that could not be read", additionalProperties: {type: string}}
+                  targets:
+                    type: array
+                    description: The target each drive's manifest names, to offer connecting it
+                    items: {type: object, required: [acct, drive, endpoint, bucket, prefix], properties: {acct: {type: string}, drive: {type: string}, endpoint: {type: string}, bucket: {type: string}, prefix: {type: string}}}
+                  truncated: {type: boolean}
+  /api/v1/archive/thumb:
+    get:
+      tags: [archive]
+      summary: The thumbnail of an archived item
+      parameters:
+        - {$ref: "#/components/parameters/acct"}
+        - {$ref: "#/components/parameters/drive"}
+        - {name: id, in: query, required: true, schema: {type: string}}
+      responses:
+        "200": {description: The picture, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/archive/jobs:
+    get:
+      tags: [archive]
+      summary: This session's jobs, newest first
+      responses:
+        "200":
+          description: The jobs (finished ones are forgotten after an hour)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs]
+                properties:
+                  jobs: {type: array, items: {$ref: "#/components/schemas/ArchiveJob"}}
+    post:
+      tags: [archive]
+      summary: Archive, restore, delete for good or rescan, as a job
+      description: >
+        The job goes on when the page is closed; poll it. It ends with the session, with a change of the target, and
+        when a server it works on is disconnected; running the same request again finishes the work. Only personal,
+        writable drives. Restore keeps the copy in the target. Archiving an unchanged restored file again uploads
+        nothing. Delete removes the copy and the records, never a file on the drive. A request with anything wrong in
+        it is refused whole; a failure while an item is processed is that item's, and the others go on. At most 16 MiB
+        and 500 items. 4 unfinished jobs per user (and per
+        session), 32 MiB of waiting thumbnails per user, and bounds for everyone together: beyond them, 429 busy.
+        A stage of an item that takes longer than 10 minutes plus its size at 256 KiB/s is stopped (timed_out).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, items]
+              properties:
+                kind: {type: string, enum: [archive, restore, delete, rescan]}
+                keepCopy: {type: boolean, deprecated: true, description: "Ignored: restore always keeps the copy"}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [acct, drive]
+                    properties:
+                      acct: {type: string}
+                      drive: {type: string}
+                      path: {type: string, description: "archive: the file"}
+                      id: {type: string, description: "restore, delete: the archived item"}
+                      thumbnail: {type: string, format: byte, description: "archive: an image of the file, at most 2 MiB (a video frame, say)"}
+                      keepsFile:
+                        type: boolean
+                        description: >
+                          delete: the user was told that the file on the server stays. The file is read first (stage
+                          verifying); if it is not there with the item's content, the item fails with file_gone and
+                          nothing is deleted
+      responses:
+        "202": {description: Started, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveJob"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /api/v1/archive/jobs/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      tags: [archive]
+      summary: How a job stands
+      responses:
+        "200": {description: The job, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveJob"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [archive]
+      summary: Cancel a job
+      responses:
+        "200": {description: The job, content: {application/json: {schema: {$ref: "#/components/schemas/ArchiveJob"}}}}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/editor:
     get:
       tags: [editor]
@@ -510,6 +682,69 @@ components:
         modTime: {type: string, format: date-time}
         mime: {type: string}
         kind: {type: string, enum: [image, video]}
+    ArchiveTarget:
+      type: object
+      required: [configured, persistent]
+      properties:
+        configured: {type: boolean}
+        endpoint: {type: string}
+        bucket: {type: string}
+        prefix: {type: string}
+        region: {type: string}
+        persistent: {type: boolean, description: False while sessions live in memory only}
+    ArchivedItem:
+      type: object
+      required: [acct, drive, id, originalPath, size, kind, modTime, archivedAt, placeholder, rebuilt, target, connected, onServer]
+      properties:
+        acct: {type: string}
+        drive: {type: string}
+        id: {type: string}
+        originalPath: {type: string}
+        size: {type: integer, format: int64}
+        mime: {type: string}
+        kind: {type: string, enum: [image, video]}
+        takenAt: {type: string, format: date-time}
+        modTime: {type: string, format: date-time}
+        archivedAt: {type: string, format: date-time}
+        width: {type: integer}
+        height: {type: integer}
+        placeholder: {type: boolean, description: The thumbnail is a stand-in}
+        rebuilt: {type: boolean, description: The record was recreated by a rescan}
+        target: {type: object, properties: {endpoint: {type: string}, bucket: {type: string}, prefix: {type: string}}}
+        connected: {type: boolean, description: It is in the connected target, so it can be restored or deleted}
+        onServer:
+          type: boolean
+          description: >
+            A restore left a file on the drive and it is still that version. false after an edit, move or deletion, and
+            whenever it cannot be told
+        serverPath: {type: string, description: "Where that file is; only when onServer. Not always originalPath"}
+    ArchiveJob:
+      type: object
+      required: [id, kind, state, created, items]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [archive, restore, delete, rescan]}
+        state: {type: string, enum: [queued, running, done, cancelled], description: done however the items ended}
+        created: {type: string, format: date-time}
+        items:
+          type: array
+          items:
+            type: object
+            required: [acct, drive, state, done, total]
+            properties:
+              acct: {type: string}
+              drive: {type: string}
+              path: {type: string}
+              id: {type: string}
+              state: {type: string, enum: [queued, running, done, failed, cancelled]}
+              stage: {type: string, enum: [uploading, verifying, saving, removing]}
+              done: {type: integer, format: int64}
+              total: {type: integer, format: int64}
+              error: {type: string}
+              code: {type: string}
+              result:
+                type: object
+                description: "archive: id. restore: path, copyKept (deprecated, always true). rescan: rebuilt, orphans [{key, reason}], problems [{path, error}]"
     EditorStatus:
       type: object
       required: [configured, locked, secretSet, provider, persistent]

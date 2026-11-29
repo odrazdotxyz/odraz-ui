@@ -1028,6 +1028,413 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/archive/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The connected storage target, without its keys */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The target */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveTarget"];
+                    };
+                };
+            };
+        };
+        /**
+         * Try a storage target and use it
+         * @description The target is saved only if a file can be written, verified and removed for good; a failure keeps the previous one. The keys last as long as the session. Unless the operator allows private addresses the endpoint must be https and public.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Empty for AWS
+                         * @example https://s3.eu-central-003.backblazeb2.com
+                         */
+                        endpoint?: string;
+                        region?: string;
+                        bucket: string;
+                        prefix?: string;
+                        pathStyle?: boolean;
+                        accessKeyId: string;
+                        secretAccessKey: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveTarget"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                502: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /**
+         * Forget the target and its keys
+         * @description Nothing in the bucket is touched.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveTarget"];
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/archive/target/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Does the connected target still work? */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description It works */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveTarget"];
+                    };
+                };
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                502: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/archive/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is archived, from every personal drive, newest first
+         * @description Read from the drives, so no target is needed. At most 5000 items. A drive that cannot be read is under errors and a record or manifest that cannot be used under problems; neither hides the rest.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The archive */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ArchivedItem"][];
+                            problems: {
+                                acct: string;
+                                drive: string;
+                                path: string;
+                                error: string;
+                            }[];
+                            /** @description Per account, naming each drive that could not be read */
+                            errors: {
+                                [key: string]: string;
+                            };
+                            /** @description The target each drive's manifest names, to offer connecting it */
+                            targets: {
+                                acct: string;
+                                drive: string;
+                                endpoint: string;
+                                bucket: string;
+                                prefix: string;
+                            }[];
+                            truncated: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/archive/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The thumbnail of an archived item */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The connected backend's id (from /api/v1/me) */
+                    acct: components["parameters"]["acct"];
+                    /** @description Drive id on that backend (from /api/v1/drives) */
+                    drive: components["parameters"]["drive"];
+                    id: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The picture */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": string;
+                    };
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/archive/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This session's jobs, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The jobs (finished ones are forgotten after an hour) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            jobs: components["schemas"]["ArchiveJob"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Archive, restore, delete for good or rescan, as a job
+         * @description The job goes on when the page is closed; poll it. It ends with the session, with a change of the target, and when a server it works on is disconnected; running the same request again finishes the work. Only personal, writable drives. Restore keeps the copy in the target. Archiving an unchanged restored file again uploads nothing. Delete removes the copy and the records, never a file on the drive. A request with anything wrong in it is refused whole; a failure while an item is processed is that item's, and the others go on. At most 16 MiB and 500 items. 4 unfinished jobs per user (and per session), 32 MiB of waiting thumbnails per user, and bounds for everyone together: beyond them, 429 busy. A stage of an item that takes longer than 10 minutes plus its size at 256 KiB/s is stopped (timed_out).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "archive" | "restore" | "delete" | "rescan";
+                        /**
+                         * @deprecated
+                         * @description Ignored: restore always keeps the copy
+                         */
+                        keepCopy?: boolean;
+                        items: {
+                            acct: string;
+                            drive: string;
+                            /** @description archive: the file */
+                            path?: string;
+                            /** @description restore, delete: the archived item */
+                            id?: string;
+                            /**
+                             * Format: byte
+                             * @description archive: an image of the file, at most 2 MiB (a video frame, say)
+                             */
+                            thumbnail?: string;
+                            /** @description delete: the user was told that the file on the server stays. The file is read first (stage verifying); if it is not there with the item's content, the item fails with file_gone and nothing is deleted */
+                            keepsFile?: boolean;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Started */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveJob"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                413: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/archive/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** How a job stands */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The job */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveJob"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Cancel a job */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The job */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArchiveJob"];
+                    };
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/editor": {
         parameters: {
             query?: never;
@@ -1406,6 +1813,79 @@ export interface components {
             mime?: string;
             /** @enum {string} */
             kind: "image" | "video";
+        };
+        ArchiveTarget: {
+            configured: boolean;
+            endpoint?: string;
+            bucket?: string;
+            prefix?: string;
+            region?: string;
+            /** @description False while sessions live in memory only */
+            persistent: boolean;
+        };
+        ArchivedItem: {
+            acct: string;
+            drive: string;
+            id: string;
+            originalPath: string;
+            /** Format: int64 */
+            size: number;
+            mime?: string;
+            /** @enum {string} */
+            kind: "image" | "video";
+            /** Format: date-time */
+            takenAt?: string;
+            /** Format: date-time */
+            modTime: string;
+            /** Format: date-time */
+            archivedAt: string;
+            width?: number;
+            height?: number;
+            /** @description The thumbnail is a stand-in */
+            placeholder: boolean;
+            /** @description The record was recreated by a rescan */
+            rebuilt: boolean;
+            target: {
+                endpoint?: string;
+                bucket?: string;
+                prefix?: string;
+            };
+            /** @description It is in the connected target */
+            connected: boolean;
+            /** @description A restore left a file on the drive and it is still that version. false after an edit, move or deletion, and whenever it cannot be told */
+            onServer: boolean;
+            /** @description Where that file is; only when onServer. Not always originalPath */
+            serverPath?: string;
+        };
+        ArchiveJob: {
+            id: string;
+            /** @enum {string} */
+            kind: "archive" | "restore" | "delete" | "rescan";
+            /**
+             * @description done however the items ended
+             * @enum {string}
+             */
+            state: "queued" | "running" | "done" | "cancelled";
+            /** Format: date-time */
+            created: string;
+            items: {
+                acct: string;
+                drive: string;
+                path?: string;
+                id?: string;
+                /** @enum {string} */
+                state: "queued" | "running" | "done" | "failed" | "cancelled";
+                /** @enum {string} */
+                stage?: "uploading" | "verifying" | "saving" | "removing";
+                /** Format: int64 */
+                done: number;
+                /** Format: int64 */
+                total: number;
+                error?: string;
+                code?: string;
+                /** @description archive: id. restore: path, copyKept (deprecated, always true). rescan: rebuilt, orphans [{key, reason}], problems [{path, error}] */
+                result?: Record<string, never>;
+            }[];
         };
         EditorStatus: {
             configured: boolean;
