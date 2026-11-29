@@ -9,6 +9,12 @@ generated from the gateway's `openapi.yaml`, never written by hand.
   (progress, drag and drop, replace prompt), rename, move and copy (between servers too), delete, zip download,
   previews, storage usage.
 * **Photos:** a gallery and a folders view over the folders you choose, with server-rendered thumbnails.
+* **Archive:** move pictures and videos from Photos to your own S3 storage, browse them there, and restore or delete
+  them. Restoring brings a picture back and **keeps the stored copy** as a backup; only deleting from the archive
+  removes it, and the page says when it is the only copy. Space on the server is freed once its trash is emptied. Your
+  storage keys last as long as you stay signed in; ticking **Remember on this browser** keeps them in browser storage
+  (readable by anyone who can use that browser profile) so that you are reconnected after signing in. Use a key limited
+  to the one bucket.
 * **Documents:** open and edit Word, Excel, PowerPoint and text files from any server in one editor, saved back to the
   server they came from.
 * **Settings, light and dark themes, a narrow-screen layout, and keyboard and screen-reader support** (checked with
@@ -42,6 +48,7 @@ pnpm dev                       # ODRAZ_GATEWAY=http://host:port to point elsewhe
 | `pnpm dev` / `build` / `preview` | develop, build `dist/`, preview it |
 | `pnpm typecheck` / `test` | `vue-tsc`; Vitest (logic, stores, config) |
 | `pnpm e2e` | Playwright flows in a real browser against a **fake gateway** (no server needed), including axe-core accessibility checks. First time: `pnpm exec playwright install chromium` |
+| `node scripts/walk-archive.mjs` | the Archive in a real browser against throwaway real servers (see the top of the script) |
 | `pnpm api:sync` / `api:generate` | copy the gateway's contract in, rebuild the types ([docs/api-client.md](docs/api-client.md)) |
 | `pnpm build:odraz` | build with the Odraz brand pack |
 

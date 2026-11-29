@@ -7,9 +7,10 @@ src/
   apps/                          one folder per app; index.ts lists them
     registry.ts                  the contract an app implements (OdrazApp)
     drive/                       files: views, file actions, the editor settings card
-    photos/                      pictures: views, folder choice, settings card
+    photos/                      pictures: views, folder choice, settings card; archive/ (the Archive)
   api/                           client.ts (typed client), urls.ts (links for <img>, <a>), schema.d.ts (GENERATED)
-  stores/                        Pinia: session, drives, photos, editor, ui, toasts, dialogs, uploads
+  stores/                        Pinia: session, drives, photos, editor, ui, toasts, dialogs, uploads,
+                                 archive (what is archived, the storage connection), archiveQueue (the jobs)
   lib/                           pure helpers (formatting, groups, kinds, config), unit-tested
   design/                        tokens.css (the look), icons.ts (inline line icons)
 e2e/                             Playwright tests and the fake gateway they run against
@@ -55,5 +56,7 @@ from Personal" is hidden in Personal. Vendors without video thumbnails fall back
 * **Playwright** (`e2e/`): the built app in Chromium against `e2e/fakeGateway.ts`, an in-memory implementation of the
   routes the UI uses. Covers sign-in, browsing, every file action, the editor action, Photos, themes, the narrow
   layout, and axe-core accessibility on the main screens in both themes.
-* Against **real servers** the same flows are verified by scripts in the demo repository (OpenCloud, Nextcloud and
+* The **Archive** is walked on real servers by `scripts/walk-archive.mjs` (OpenCloud, Nextcloud and an S3 store);
+  video thumbnails can only be checked there.
+* Against **real servers** the other flows are verified by scripts in the demo repository (OpenCloud, Nextcloud and
   ONLYOFFICE together); they are not part of CI because they need those servers.
