@@ -24,7 +24,7 @@ const title = (r: Run) => `${r.state === 'cancelled' ? 'Stopped after' : r.state
         <div class="h-full rounded-full bg-accent transition-[width]" :style="{ width: `${(100 * r.done) / Math.max(1, r.total)}%` }" />
       </div>
       <div v-if="r.failed.length || r.notes.length" class="flex flex-wrap items-center gap-x-3">
-        <span v-if="r.failed.length" class="text-danger">⚠ {{ r.failed.length }} failed.{{ r.verb === 'archive' ? ' They are still on your server.' : '' }}</span>
+        <span v-if="r.failed.length" class="text-danger">⚠ {{ r.failed.length }} failed.{{ r.verb === 'archive' && !r.failed.some((f) => f.unsure) ? ' They are still on your server.' : '' }}</span>
         <span v-else class="text-muted">{{ r.notes.length === 1 ? r.notes[0] : `${r.notes.length} were restored under another name.` }}</span>
         <button v-if="r.failed.length || r.notes.length > 1" type="button" class="btn btn-small" :aria-expanded="!!open[r.key]" @click="open[r.key] = !open[r.key]">{{ open[r.key] ? 'Hide details' : 'Show details' }}</button>
       </div>

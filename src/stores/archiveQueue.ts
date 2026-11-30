@@ -17,7 +17,8 @@ export type Run = {
   verb: Verb
   total: number
   done: number
-  failed: { name: string; message: string }[]
+  /** `unsure`: it is not known whether this was done. */
+  failed: { name: string; message: string; unsure?: boolean }[]
   notes: string[]
   current: { name: string; stage: string } | null
   state: 'waiting' | 'running' | 'done' | 'cancelled'
@@ -26,6 +27,8 @@ export type Run = {
   pending: Unit[]
   /** The job at the gateway, with the units in the order of its items and which of them are accounted for. */
   job: { id: string; units: Unit[]; settled: boolean[] } | null
+  /** Taken up from the gateway: nobody here asked for its result. */
+  adopted?: boolean
 }
 
 type Job = components['schemas']['ArchiveJob']
@@ -43,10 +46,20 @@ let nextKey = 1
 let pumping = -1 // the generation whose loop is running
 const frames = new Map<Unit, string | null>() // thumbnails taken for units not yet sent
 const waiters = new Map<number, ((r: Run) => void)[]>()
+const taken = new Set<string>() // the ids of the gateway's jobs that have a run here
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const active = (r: Run) => r.state === 'waiting' || r.state === 'running'
 const decoded = (base64: string) => Math.floor((base64.length * 3) / 4)
+const drop = (units: Unit[]) => units.forEach((u) => frames.delete(u))
+/** How many thumbnails are waiting to be sent. */
+export const framesHeld = () => frames.size
+
+/** The names of archived items, for jobs that were started before this page was loaded. */
+async function itemsById() {
+  const r = await unwrap(api.GET('/api/v1/archive/items')).catch(() => null)
+  return new Map((r?.items ?? []).map((i) => [`${i.acct}|${i.drive}|${i.id}`, i]))
+}
 
 export const useArchiveQueue = defineStore('archiveQueue', {
   state: () => ({ runs: [] as Run[], revision: 0 }),
@@ -76,6 +89,7 @@ export const useArchiveQueue = defineStore('archiveQueue', {
     async cancel(key: number) {
       const run = this.byKey(key)
       if (!run || !active(run)) return
+      drop(run.pending)
       run.pending = []
       const job = run.job
       this.end(run, 'cancelled')
@@ -92,7 +106,9 @@ export const useArchiveQueue = defineStore('archiveQueue', {
     /** A server was disconnected: nothing more is sent for it. The gateway ends its jobs itself. */
     disconnected(acct: string) {
       for (const run of this.runs.filter(active)) {
-        for (const u of run.pending.filter((u) => u.acct === acct)) run.failed.push({ name: u.name, message: 'The server was disconnected.' })
+        const gone = run.pending.filter((u) => u.acct === acct)
+        for (const u of gone) run.failed.push({ name: u.name, message: 'The server was disconnected.' })
+        drop(gone)
         run.pending = run.pending.filter((u) => u.acct !== acct)
       }
     },
@@ -100,12 +116,19 @@ export const useArchiveQueue = defineStore('archiveQueue', {
     async adopt() {
       const mine = generation
       const { jobs } = await unwrap(api.GET('/api/v1/archive/jobs'))
+      const open = jobs.filter((j) => (j.state === 'queued' || j.state === 'running') && !taken.has(j.id))
+      const known = open.some((j) => j.items.some((i) => i.id)) ? await itemsById() : null
       if (mine !== generation) return
-      for (const j of [...jobs].reverse()) {
-        if ((j.state !== 'queued' && j.state !== 'running') || this.runs.some((r) => r.job?.id === j.id)) continue
-        const units: Unit[] = j.items.map((i) => ({ acct: i.acct, drive: i.drive, path: i.path, id: i.id, name: i.path ? baseOf(i.path) : (i.id ?? 'item') }))
+      for (const j of open.reverse()) {
+        if (taken.has(j.id)) continue // sent from here while the list was on its way
+        taken.add(j.id)
+        const units: Unit[] = j.items.map((i) => {
+          const originalPath = i.path ?? known?.get(`${i.acct}|${i.drive}|${i.id}`)?.originalPath
+          const name = originalPath ? baseOf(originalPath) : j.kind === 'rescan' ? 'archive list' : 'an archived item'
+          return { acct: i.acct, drive: i.drive, path: i.path, id: i.id, name, originalPath }
+        })
         const key = nextKey++
-        this.runs.push({ key, verb: j.kind, total: units.length, done: 0, failed: [], notes: [], current: null, state: 'running', results: [], pending: [], job: { id: j.id, units, settled: [] } })
+        this.runs.push({ key, verb: j.kind, total: units.length, done: 0, failed: [], notes: [], current: null, state: 'running', results: [], pending: [], job: { id: j.id, units, settled: [] }, adopted: true })
         this.account(this.byKey(key)!, j)
       }
       void this.pump()
@@ -113,6 +136,7 @@ export const useArchiveQueue = defineStore('archiveQueue', {
     clear() {
       generation++
       frames.clear()
+      taken.clear()
       for (const run of this.runs.filter(active)) this.end(run, 'cancelled')
       this.$reset()
     },
@@ -124,7 +148,7 @@ export const useArchiveQueue = defineStore('archiveQueue', {
       waiters.get(run.key)?.forEach((resolve) => resolve(run))
       waiters.delete(run.key)
       // A run with nothing to report goes by itself; a rebuild's result is for whoever asked.
-      if (!run.failed.length && !run.notes.length && run.verb !== 'rescan') {
+      if (!run.failed.length && !run.notes.length && (run.verb !== 'rescan' || run.adopted)) {
         const mine = generation
         setTimeout(() => mine === generation && this.dismiss(run.key), GONE_AFTER_MS)
       }
@@ -164,7 +188,7 @@ export const useArchiveQueue = defineStore('archiveQueue', {
       } catch (e) {
         if (mine !== generation || run.job?.id !== job.id) return
         if (!(e instanceof ApiError && e.status === 404)) return // asked again at the next turn
-        job.units.forEach((u, i) => !job.settled[i] && run.failed.push({ name: u.name, message: 'The gateway no longer has this job.' }))
+        job.units.forEach((u, i) => !job.settled[i] && run.failed.push({ name: u.name, message: 'The gateway no longer has this job.', unsure: true }))
         run.job = null
       }
     },
@@ -181,6 +205,7 @@ export const useArchiveQueue = defineStore('archiveQueue', {
             run.current = { name: unit.name, stage: 'preparing' }
             const frame = await videoFrame(fileUrl({ acct: unit.acct, drive: unit.drive, path: unit.path! }, { inline: true }))
             if (mine !== generation || run.state === 'cancelled') return []
+            if (!run.pending.includes(unit)) continue // its server went meanwhile
             frames.set(unit, frame && decoded(frame) <= MAX_THUMB ? frame : null)
           }
           const size = decoded(frames.get(unit) ?? '')
@@ -208,12 +233,15 @@ export const useArchiveQueue = defineStore('archiveQueue', {
         return { ...at, id: u.id, ...(run.verb === 'delete' ? { keepsFile: !!u.keepsFile } : {}) }
       })
       const sent = () => {
-        units.forEach((u) => frames.delete(u))
+        drop(units)
         run.pending = run.pending.filter((u) => !units.includes(u))
       }
       try {
         const j = await unwrap(api.POST('/api/v1/archive/jobs', { body: { kind: run.verb, items } }))
         if (mine !== generation) return 0
+        // the list of jobs may have shown this one before its request was answered
+        taken.add(j.id)
+        this.runs = this.runs.filter((r) => r.key === run.key || r.job?.id !== j.id)
         if (this.byKey(run.key)?.state !== 'running') {
           // cancelled while the request was on its way
           await api.DELETE('/api/v1/archive/jobs/{id}', { params: { path: { id: j.id } } }).catch(() => {})
@@ -226,7 +254,10 @@ export const useArchiveQueue = defineStore('archiveQueue', {
         if (mine !== generation || run.state !== 'running') return 0
         if (e instanceof ApiError && e.code === 'busy') return BUSY_MS
         sent()
-        for (const u of units) run.failed.push({ name: u.name, message: (e as Error).message })
+        // Only the gateway, or a refusal on the way to it, says that the job was not taken.
+        const refused = e instanceof ApiError && (!!e.code || e.status < 500)
+        const why = refused ? { message: e.message } : { message: 'No answer came from the gateway, so this may or may not have been done.', unsure: true }
+        for (const u of units) run.failed.push({ name: u.name, ...why })
         return 0
       }
     },

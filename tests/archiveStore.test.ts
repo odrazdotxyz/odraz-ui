@@ -191,6 +191,16 @@ describe('connecting when needed', () => {
     expect(a.prompt).toBeNull()
   })
 
+  it('does not ask on a page that was left while it was looking', async () => {
+    gateway()
+    const a = useArchive()
+    location.hash = '#/photos/archive'
+    const asked = a.ensureConnected('x')
+    location.hash = '#/files'
+    await expect(asked).resolves.toBe(false)
+    expect(a.prompt).toBeNull()
+  })
+
   it('prefills from what the drives say, never keys, and resolves a pending question on clear', async () => {
     gateway()
     const a = useArchive()

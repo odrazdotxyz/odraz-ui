@@ -500,11 +500,105 @@ test.describe('settings and the session', () => {
     const after = gw.requests.length
     await page.waitForTimeout(2500)
     expect(gw.requests.slice(after).filter((r) => r.path.startsWith('/api/v1/archive/'))).toEqual([])
+    // a new session knows nothing of the old one's jobs
+    await signIn(page)
+    expect(await page.evaluate(async () => (await (await fetch('/api/v1/archive/jobs')).json()).jobs)).toEqual([])
+    await expect.poll(() => gw.requests.slice(after).some((r) => r.method === 'GET' && r.path === '/api/v1/archive/jobs')).toBe(true)
+    await page.getByRole('navigation', { name: 'Library' }).getByRole('link', { name: 'Archive' }).click()
+    await expect(page.getByRole('heading', { name: 'Archive' })).toBeVisible()
+    await expect(strip(page)).toHaveCount(0)
+  })
+
+  test('on OpenCloud, whose drive ids are one user each, the storage is remembered for that drive', async ({ page }) => {
+    await start(page, { backends: [{ id: 'opencloud', vendor: 'opencloud' }] }, undefined, '/#/settings')
+    await fillStorage(page)
+    await card(page).getByLabel('Remember on this browser').check()
+    await card(page).getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(card(page)).toContainText('https://s3.test')
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('odraz.archive')))).toEqual(['odraz.archive.target:opencloud|alice-home|alice'])
   })
 
   test('a read-only gateway says the archive can only be looked at', async ({ page }) => {
     await start(page, { readOnly: true }, undefined, '/#/settings')
     await expect(card(page)).toContainText('This gateway is read-only: the archive can be looked at, not changed.')
     await expect(card(page).getByRole('button')).toHaveCount(0)
+  })
+})
+
+/** What another tab of the same session would send. */
+const elsewhere = (page: Page, method: string, url: string, body?: unknown) =>
+  page.evaluate(
+    async ([m, u, b]) => (await fetch(u!, { method: m!, headers: { 'X-Requested-With': 'odraz' }, body: b ?? undefined })).status,
+    [method, url, body === undefined ? null : JSON.stringify(body)],
+  )
+
+test.describe('when answers and tabs cross', () => {
+  test('going Back from the connect form drops the question', async ({ page }) => {
+    await start(page, {}, (g) => void g.archived('nextcloud', '/a.png'), '/#/photos')
+    const nav = page.getByRole('navigation', { name: 'Library' })
+    await nav.getByRole('link', { name: 'Archive' }).click()
+    await page.getByRole('checkbox', { name: 'Select a.png' }).click()
+    await selection(page).getByRole('button', { name: 'Restore' }).click()
+    const form = page.getByRole('dialog', { name: 'Connect your storage' })
+    await expect(form).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/#\/photos$/)
+    await expect(form).toHaveCount(0)
+    await nav.getByRole('link', { name: 'Archive' }).click()
+    await expect(page.getByRole('heading', { name: 'Archive' })).toBeVisible()
+    await expect(form).toHaveCount(0)
+  })
+
+  test('a lost answer does not promise that the files stayed', async ({ page }) => {
+    await photos(page, ['a.png'], {}, connected)
+    await page.route(/\/api\/v1\/archive\/jobs$/, (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()))
+    await archive(page, 'a.png')
+    await expect(strip(page)).toContainText('1 failed.')
+    await expect(strip(page)).not.toContainText('still on your server')
+    await strip(page).getByRole('button', { name: 'Show details' }).click()
+    await expect(strip(page)).toContainText('a.png: No answer came from the gateway, so this may or may not have been done.')
+  })
+
+  test('a busy gateway is waited for', async ({ page }) => {
+    const gw = await photos(page, ['a.png', 'b.png'], { jobHold: true }, connected)
+    for (let i = 0; i < 4; i++) expect(await elsewhere(page, 'POST', '/api/v1/archive/jobs', { kind: 'archive', items: [{ acct: 'nextcloud', drive: 'personal', path: '/Photos/b.png' }] })).toBe(202)
+    await archive(page, 'a.png')
+    await expect.poll(() => jobs(gw).length).toBeGreaterThan(5) // refused, and asked again
+    expect(gw.jobs).toHaveLength(4)
+    await expect(strip(page)).toContainText('Archiving 0 of 1')
+    await elsewhere(page, 'DELETE', '/api/v1/archive/jobs/job1')
+    await expect.poll(() => gw.jobs.length, { timeout: 10_000 }).toBe(5)
+  })
+
+  test('a storage removed in another tab stops the work here', async ({ page }) => {
+    await photos(page, ['a.png'], { jobHold: true }, connected)
+    await archive(page, 'a.png')
+    await expect(strip(page)).toContainText('uploading')
+    await elsewhere(page, 'DELETE', '/api/v1/archive/target')
+    await expect(strip(page)).toContainText('1 failed. They are still on your server.')
+  })
+
+  test('a server disconnected in another tab stops its work, not the other', async ({ page }) => {
+    const backends = [{ id: 'nextcloud', vendor: 'nextcloud' as const }, { id: 'opencloud', vendor: 'opencloud' as const }]
+    const gw = await archivePage(
+      page,
+      (g) => {
+        connected(g)
+        g.connected.add('opencloud')
+        g.archived('opencloud', '/a.png')
+        g.archived('nextcloud', '/b.png')
+      },
+      { backends, jobHold: true },
+    )
+    await page.getByRole('checkbox', { name: 'Select a.png' }).click()
+    await page.getByRole('checkbox', { name: 'Select b.png' }).click()
+    await selection(page).getByRole('button', { name: 'Restore' }).click()
+    await expect.poll(() => gw.jobs.length).toBe(1)
+    expect(gw.jobs[0]!.items.map((i) => i.drive).sort()).toEqual(['alice-home', 'personal'])
+    await elsewhere(page, 'POST', '/auth/disconnect?backend=opencloud')
+    await expect(strip(page)).toContainText('1 failed.')
+    gw.release()
+    await expect(strip(page)).toContainText('Restored 1 of 2')
+    expect([gw.has('nextcloud', '/b.png'), gw.has('opencloud', '/a.png')]).toEqual([true, false])
   })
 })

@@ -13,7 +13,7 @@ export type FakeItem = {
   onServer: boolean; serverPath?: string; body: string | Buffer
 }
 type JobItem = { acct: string; drive: string; path?: string; id?: string; thumbnail?: string; keepsFile?: boolean; state: string; stage?: string; done: number; total: number; error?: string; code?: string; result?: unknown }
-type Job = { id: string; kind: string; state: string; created: string; items: JobItem[] }
+type Job = { id: string; kind: string; state: string; created: string; items: JobItem[]; session: number }
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 export const STORAGE = { endpoint: 'https://s3.test', bucket: 'my-photos', prefix: '' }
 export interface FakeOptions {
@@ -57,6 +57,8 @@ export class FakeGateway {
   /** The storages the drives' manifests name. */
   manifestTargets: (Storage & { acct: string; drive: string })[] = []
   jobs: Job[] = []
+  /** Grows when a session ends: its jobs are not the next one's. */
+  private session = 0
   held
   puts: Record<string, unknown>[] = []
   private ids = 0
@@ -97,9 +99,13 @@ export class FakeGateway {
   private children(acct: string, dir: string): [string, Node][] {
     return [...this.tree.entries()].filter(([k]) => k.startsWith(acct + '|') && k !== `${acct}|/`).map(([k, n]) => [k.slice(acct.length + 1), n] as [string, Node]).filter(([p]) => parent(p) === dir)
   }
+  /** Nextcloud calls every user's drive "personal"; OpenCloud gives each its own id. */
+  driveId(acct: string) {
+    return this.backends.find((x) => x.id === acct)?.vendor === 'opencloud' ? `${this.opts.user}-home` : 'personal'
+  }
   private drive(acct: string) {
     const b = this.backends.find((x) => x.id === acct)!
-    return { acct, vendor: b.vendor, id: 'personal', name: this.opts.user, kind: this.opts.driveKind ?? 'personal', readOnly: !!this.opts.readOnly, used: 1048576, total: 5368709120 }
+    return { acct, vendor: b.vendor, id: this.driveId(acct), name: this.opts.user, kind: this.opts.driveKind ?? 'personal', readOnly: !!this.opts.readOnly, used: 1048576, total: 5368709120 }
   }
 
   // ---- the archive ----
@@ -107,7 +113,7 @@ export class FakeGateway {
   archived(acct: string, path: string, o: Partial<FakeItem> = {}): FakeItem {
     const body = o.body ?? `bytes of ${path}`
     const item: FakeItem = {
-      acct, drive: 'personal', id: `id${++this.ids}`, originalPath: path, size: body.length, mime: mimeOf(path), kind: /\.(mp4|webm|mov)$/.test(path) ? 'video' : 'image',
+      acct, drive: this.driveId(acct), id: `id${++this.ids}`, originalPath: path, size: body.length, mime: mimeOf(path), kind: /\.(mp4|webm|mov)$/.test(path) ? 'video' : 'image',
       modTime: '2026-06-14T10:00:00Z', archivedAt: '2026-11-29T10:00:00Z', placeholder: false, rebuilt: false, target: { ...STORAGE }, onServer: false, body, ...o,
     }
     if (item.onServer) {
@@ -161,15 +167,26 @@ export class FakeGateway {
     this.archive = this.archive.filter((x) => x !== item)
     return done()
   }
+  private unfinished(job: Job) {
+    return job.state !== 'done' && job.state !== 'cancelled'
+  }
   private advance(job: Job) {
-    if (job.state === 'done' || job.state === 'cancelled') return
+    if (!this.unfinished(job)) return
+    const left = job.items.filter((i) => i.state === 'queued' || i.state === 'running')
     if (this.held) {
       job.state = 'running'
-      Object.assign(job.items[0]!, { state: 'running', stage: 'uploading' })
+      Object.assign(left[0]!, { state: 'running', stage: 'uploading' })
       return
     }
-    for (const it of job.items) this.process(job, it)
+    for (const it of left) this.process(job, it)
     job.state = 'done'
+  }
+  /** Stops the matching items of the session's unfinished jobs. */
+  private cancel(match: (job: Job, it: JobItem) => boolean) {
+    for (const job of this.jobs.filter((j) => j.session === this.session && this.unfinished(j))) {
+      for (const it of job.items) if ((it.state === 'queued' || it.state === 'running') && match(job, it)) it.state = 'cancelled'
+      if (!job.items.some((i) => i.state === 'queued' || i.state === 'running')) job.state = job.items.some((i) => i.state === 'cancelled') ? 'cancelled' : 'done'
+    }
   }
   private archiveRoute(route: Route, path: string, q: Record<string, string>) {
     const req = route.request()
@@ -177,33 +194,38 @@ export class FakeGateway {
     const target = () => json(route, { configured: !!this.target, persistent: false, ...(this.target ?? {}) })
     if (path === '/api/v1/archive/target/check') return this.target ? target() : err(route, 409, 'no_target', 'no storage target is connected')
     if (path === '/api/v1/archive/target') {
-      if (req.method() === 'DELETE') this.target = null
+      if (req.method() === 'DELETE') {
+        this.target = null
+        this.cancel(() => true) // the work was started for this storage
+      }
       if (req.method() === 'PUT') {
         const b = body() as { endpoint?: string; bucket: string; prefix?: string; region?: string; secretAccessKey: string }
         this.puts.push(b as unknown as Record<string, unknown>)
         if (b.secretAccessKey !== this.opts.targetSecret) return err(route, 422, 'target_auth', 'the target refused the keys')
         const endpoint = !b.endpoint || b.endpoint.includes('://') ? (b.endpoint ?? '') : `https://${b.endpoint}`
         this.target = { endpoint, bucket: b.bucket, prefix: b.prefix ?? '', region: b.region ?? '' }
+        this.cancel(() => true)
       }
       return target()
     }
     if (path === '/api/v1/archive/items') return json(route, { items: this.archive.filter((i) => this.connected.has(i.acct)).map((i) => this.listed(i)), problems: [], errors: {}, targets: this.manifestTargets, truncated: false })
     if (path === '/api/v1/archive/thumb') return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
+    const own = this.jobs.filter((j) => j.session === this.session)
+    const shown = ({ session: _, ...job }: Job) => job
     if (path === '/api/v1/archive/jobs') {
-      if (req.method() === 'GET') return json(route, { jobs: [...this.jobs].reverse() })
+      if (req.method() === 'GET') return json(route, { jobs: own.reverse().map(shown) })
       if (!this.target) return err(route, 409, 'no_target', 'no storage target is connected')
       const b = body() as unknown as { kind: string; items: JobItem[] }
-      const job: Job = { id: `job${this.jobs.length + 1}`, kind: b.kind, state: 'queued', created: '2026-11-29T10:00:00Z', items: b.items.map((i) => ({ ...i, state: 'queued', done: 0, total: 1 })) }
+      if (own.filter((j) => this.unfinished(j)).length >= 4) return err(route, 429, 'busy', 'jobs: too much unfinished work')
+      const job: Job = { session: this.session, id: `job${this.jobs.length + 1}`, kind: b.kind, state: 'queued', created: '2026-11-29T10:00:00Z', items: b.items.map((i) => ({ ...i, state: 'queued', done: 0, total: 1 })) }
       this.jobs.push(job)
-      return json(route, job, 202)
+      return json(route, shown(job), 202)
     }
-    const job = this.jobs.find((j) => path.endsWith(`/${j.id}`))
+    const job = own.find((j) => path.endsWith(`/${j.id}`))
     if (!job) return err(route, 404, 'not_found', `no such job ${q.id ?? ''}`)
-    if (req.method() === 'DELETE') {
-      job.state = 'cancelled'
-      for (const it of job.items) if (it.state !== 'done' && it.state !== 'failed') it.state = 'cancelled'
-    } else this.advance(job)
-    return json(route, job)
+    if (req.method() === 'DELETE') this.cancel((j) => j === job)
+    else this.advance(job)
+    return json(route, shown(job))
   }
 
   async install(page: Page) {
@@ -230,6 +252,8 @@ export class FakeGateway {
     }
     if (path === '/auth/disconnect') {
       this.connected.delete(q.backend!)
+      this.cancel((_, it) => it.acct === q.backend)
+      if (!this.connected.size) this.session++
       return json(route, { ok: true })
     }
     if (this.connected.size === 0) return err(route, 401, 'auth', 'not signed in')

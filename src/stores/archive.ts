@@ -118,9 +118,10 @@ export const useArchive = defineStore('archive', {
     /** True once a storage (the one `need`ed, if given) is connected; asks for it if it is not. */
     async ensureConnected(reason: string, need?: Storage, submit?: string): Promise<boolean> {
       const mine = generation
+      const page = location.hash
       await this.refreshTarget()
       if (!this.target?.configured) await this.refreshItems().catch(() => {}) // for what the drives name
-      if (mine !== generation) return false
+      if (mine !== generation || location.hash !== page) return false
       if (this.target?.configured && (!need || sameStorage(need, storageOf(this.target)))) return true
       answer?.(false)
       this.prompt = { reason, need, submit, prefill: this.prefill(need) }

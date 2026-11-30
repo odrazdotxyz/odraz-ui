@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { useArchiveQueue, type Unit } from '@/stores/archiveQueue'
+import { framesHeld, useArchiveQueue, type Unit } from '@/stores/archiveQueue'
 import { videoFrame } from '@/lib/videoFrame'
 
 vi.mock('@/lib/videoFrame', () => ({ videoFrame: vi.fn() }))
@@ -20,7 +20,9 @@ function gateway() {
       j.state = 'done'
       for (const it of j.items) if (it.state === 'queued') Object.assign(it, { state: 'done', result: it.path ? { id: 'x' } : { path: `/restored/${it.id}` } })
     },
-    post: null as null | (() => Response | undefined | Promise<undefined>),
+    post: null as null | (() => Response | undefined | Promise<Response | undefined>),
+    list: null as null | (() => Promise<Response>),
+    items: [] as { acct: string; drive: string; id: string; originalPath: string }[],
     poll: null as null | (() => Response | undefined),
   }
   vi.stubGlobal('fetch', async (req: Request) => {
@@ -34,7 +36,8 @@ function gateway() {
       g.jobs.push(j)
       return json(j, 202)
     }
-    if (path === '/api/v1/archive/jobs') return json({ jobs: g.jobs })
+    if (path === '/api/v1/archive/jobs') return g.list ? g.list() : json({ jobs: g.jobs })
+    if (path === '/api/v1/archive/items') return json({ items: g.items, problems: [], errors: {}, targets: [], truncated: false })
     const j = g.jobs.find((x) => path.endsWith(`/${x.id}`))
     if (req.method === 'DELETE') {
       if (!j) return json({ error: 'no such job', code: 'not_found' }, 404)
@@ -329,5 +332,118 @@ describe('the queue', () => {
     await run(60000)
     expect(q.runs.map((r) => r.key)).toEqual([key])
     expect(q.runs[0]!.notes).toEqual(['a.jpg was restored as a (restored).jpg'])
+  })
+
+  it('does not claim to know what happened when the answer to a batch is lost', async () => {
+    const g = gateway()
+    const q = useArchiveQueue()
+    const lost = 'No answer came from the gateway, so this may or may not have been done.'
+    g.post = () => {
+      throw new TypeError('network')
+    }
+    q.start('archive', files(1))
+    await run(3000)
+    g.post = () => new Response('<html>', { status: 504 }) // a proxy that gave up waiting
+    q.start('archive', files(1))
+    await run(3000)
+    g.post = () => json({ error: 'the server is unreachable', code: 'unreachable' }, 502) // the gateway's own refusal
+    q.start('archive', files(1))
+    await run(3000)
+    expect(q.runs.map((r) => r.failed[0])).toEqual([
+      { name: 'f0.jpg', message: lost, unsure: true },
+      { name: 'f0.jpg', message: lost, unsure: true },
+      { name: 'f0.jpg', message: 'the server is unreachable' },
+    ])
+    g.post = null
+    g.poll = () => json({ error: 'no such job', code: 'not_found' }, 404)
+    q.start('archive', files(1))
+    await run(3000)
+    expect(q.runs.at(-1)!.failed[0]).toMatchObject({ unsure: true })
+  })
+
+  it('shows a job once when it is adopted while its own request is still unanswered', async () => {
+    const g = gateway()
+    g.advance = () => {}
+    let answer!: () => void
+    g.post = () => {
+      const j: Job = { id: 'mine', kind: 'archive', state: 'running', created: '', items: [{ acct: 'oc', drive: 'p', path: '/f0.jpg', state: 'running', done: 0, total: 1 }] }
+      g.jobs.push(j)
+      return new Promise<Response>((r) => (answer = () => r(json(j, 202))))
+    }
+    const q = useArchiveQueue()
+    const key = q.start('archive', files(1))
+    await run(10)
+    await q.adopt()
+    answer()
+    await run(10)
+    expect(q.runs.map((r) => r.key)).toEqual([key])
+  })
+
+  it('does not adopt its own job from a list that arrives late', async () => {
+    const g = gateway()
+    const q = useArchiveQueue()
+    let answer!: () => void
+    g.list = () => {
+      const stale = json({ jobs: [{ id: 'j1', kind: 'archive', state: 'running', created: '', items: [{ acct: 'oc', drive: 'p', path: '/f0.jpg', state: 'running', done: 0, total: 1 }] }] })
+      return new Promise<Response>((r) => (answer = () => r(stale)))
+    }
+    const adopting = q.adopt()
+    const key = q.start('archive', files(1))
+    await run(2000) // sent and finished
+    answer()
+    await adopting
+    expect(q.runs.map((r) => r.key)).toEqual([key])
+  })
+
+  it('names what an adopted job works on, never by its id', async () => {
+    const g = gateway()
+    g.items = [{ acct: 'oc', drive: 'p', id: 'ID1', originalPath: '/Photos/a.jpg' }]
+    g.jobs.push({ id: 'r', kind: 'restore', state: 'running', created: '', items: ['ID1', 'ID2'].map((id) => ({ acct: 'oc', drive: 'p', id, state: 'queued', done: 0, total: 1 })) })
+    g.advance = (j) => {
+      j.state = 'done'
+      Object.assign(j.items[0]!, { state: 'done', result: { path: '/Photos/a (restored).jpg' } })
+      Object.assign(j.items[1]!, { state: 'failed', error: 'no such item' })
+    }
+    const q = useArchiveQueue()
+    await q.adopt()
+    await run(3000)
+    expect(q.runs[0]!.notes).toEqual(['a.jpg was restored as a (restored).jpg'])
+    expect(q.runs[0]!.failed).toEqual([{ name: 'an archived item', message: 'no such item' }])
+  })
+
+  it('lets an adopted rebuild go by itself, as nobody waits for it', async () => {
+    const g = gateway()
+    g.jobs.push({ id: 's', kind: 'rescan', state: 'running', created: '', items: [{ acct: 'oc', drive: 'p', state: 'queued', done: 0, total: 1 }] })
+    const q = useArchiveQueue()
+    await q.adopt()
+    expect(q.runs).toHaveLength(1)
+    await run(8000)
+    expect(q.runs).toHaveLength(0)
+    const key = q.start('rescan', [{ acct: 'oc', drive: 'p', name: 'OpenCloud' }])
+    await run(30000)
+    expect(q.runs.map((r) => r.key)).toEqual([key]) // one asked for here waits to be read
+  })
+
+  it('keeps no thumbnail for what will not be sent', async () => {
+    const g = gateway()
+    g.post = () => json({ error: 'busy', code: 'busy' }, 429)
+    frames.mockResolvedValue('AAAA')
+    const q = useArchiveQueue()
+    const key = q.start('archive', [...files(1, { video: true }), ...files(1, { acct: 'nc', video: true })])
+    await run(100)
+    expect(framesHeld()).toBe(2)
+    q.disconnected('oc')
+    expect(framesHeld()).toBe(1)
+    await q.cancel(key)
+    expect(framesHeld()).toBe(0)
+
+    let release!: (v: string) => void
+    frames.mockImplementation(() => new Promise((r) => (release = r)))
+    q.start('archive', files(1, { video: true }))
+    await run(5000)
+    q.disconnected('oc') // while its frame is being taken
+    release('AAAA')
+    await run(100)
+    expect(framesHeld()).toBe(0)
   })
 })
