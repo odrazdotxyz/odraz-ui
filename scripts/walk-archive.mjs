@@ -1,6 +1,6 @@
-// Drives a real Chromium through the Archive against real servers: archive, browse, restore, delete, rebuild and
-// reconnecting, in light and dark, with axe checks and screenshots. It works only in folders of its own (walk-*) and
-// removes them. Use throwaway servers: it deletes archived items.
+// Drives a real browser (Chromium, or Firefox with BROWSER=firefox) through the Archive against real servers: archive,
+// browse, restore, delete, rebuild and reconnecting, in light and dark, with screenshots, and in Chromium axe checks.
+// It works only in folders of its own (walk-*) and removes them. Use throwaway servers: it deletes archived items.
 //
 //   cd ../archive-companion && eval "$(testenv/seed.sh)"      # OpenCloud, Nextcloud, MinIO
 //   cd ../odraz-ui && pnpm build
@@ -8,8 +8,11 @@
 //       -web-dir ../odraz-ui/dist -archive-allow-private -auth-rate -1 -api-rate -1 \
 //       -backend "vendor=opencloud,url=$ODRAZ_TEST_OPENCLOUD_URL,insecure=true" -backend "vendor=nextcloud,url=$ODRAZ_TEST_NEXTCLOUD_URL"
 //   GATEWAY=http://localhost:8191 node scripts/walk-archive.mjs [outDir]
+//
+// ODRAZ_TEST_S3_* may name another test bucket (ODRAZ_TEST_S3_REGION where it needs one). It then keeps whatever
+// versions that storage keeps, under walk-*, and the screenshots show the access key ID.
 import { mkdirSync, readFileSync } from 'node:fs'
-import { chromium, expect } from '@playwright/test'
+import { chromium, expect, firefox } from '@playwright/test'
 
 const env = (n) => {
   if (!process.env[n]) throw new Error(`${n} is not set`)
@@ -23,11 +26,12 @@ const SERVERS = [
   { id: 'opencloud', user: env('ODRAZ_TEST_OPENCLOUD_USER'), token: env('ODRAZ_TEST_OPENCLOUD_TOKEN') },
   { id: 'nextcloud', user: env('ODRAZ_TEST_NEXTCLOUD_USER'), token: env('ODRAZ_TEST_NEXTCLOUD_PASSWORD') },
 ]
-const S3 = { endpoint: env('ODRAZ_TEST_S3_ENDPOINT'), bucket: env('ODRAZ_TEST_S3_BUCKET'), key: env('ODRAZ_TEST_S3_KEY'), secret: env('ODRAZ_TEST_S3_SECRET') }
+const S3 = { endpoint: env('ODRAZ_TEST_S3_ENDPOINT'), bucket: env('ODRAZ_TEST_S3_BUCKET'), key: env('ODRAZ_TEST_S3_KEY'), secret: env('ODRAZ_TEST_S3_SECRET'), region: process.env.ODRAZ_TEST_S3_REGION ?? '' }
 const CSRF = { 'X-Requested-With': 'odraz' }
 const LONG = { timeout: 180_000 }
 
-const browser = await chromium.launch()
+const inFirefox = process.env.BROWSER === 'firefox'
+const browser = await (inFirefox ? firefox : chromium).launch()
 let failures = 0
 
 for (const scheme of ['light', 'dark']) {
@@ -54,6 +58,7 @@ for (const scheme of ['light', 'dark']) {
   }
   const shot = (name) => page.screenshot({ path: `${outDir}/${name}-${scheme}.png` })
   const axe = async (where) => {
+    if (inFirefox) return // the checker crashes Playwright's Firefox on Settings: Chromium does these checks
     await page.evaluate(axeSource)
     const v = await page.evaluate(async () => (await window.axe.run(document)).violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(' ')}`))
     if (v.length) throw new Error(`axe, ${where}: ${v.join('; ')}`)
@@ -140,6 +145,7 @@ for (const scheme of ['light', 'dark']) {
     await axe('the connect dialog')
     await form.getByLabel('Endpoint').fill(S3.endpoint)
     await form.getByLabel('Bucket', { exact: true }).fill(S3.bucket)
+    await form.getByLabel('Region').fill(S3.region)
     await form.getByLabel('Folder in the bucket').fill(prefix)
     await form.getByLabel('Path-style addressing').check()
     await form.getByLabel('Access key ID').fill(S3.key)
@@ -266,7 +272,7 @@ for (const scheme of ['light', 'dark']) {
   })
 
   await step('clean up', async () => {
-    await call('PUT', '/api/v1/archive/target', { data: { endpoint: S3.endpoint, bucket: S3.bucket, prefix, pathStyle: true, accessKeyId: S3.key, secretAccessKey: S3.secret } })
+    await call('PUT', '/api/v1/archive/target', { data: { endpoint: S3.endpoint, region: S3.region, bucket: S3.bucket, prefix, pathStyle: true, accessKeyId: S3.key, secretAccessKey: S3.secret } })
     const left = await items()
     if (left.length) {
       let job = await (await call('POST', '/api/v1/archive/jobs', { data: { kind: 'delete', items: left.map((i) => ({ acct: i.acct, drive: i.drive, id: i.id })) } })).json()
